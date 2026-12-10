@@ -15,6 +15,8 @@ jobs:
         run: python3 scripts/validate_scouting.py vc-investor-scout/references/example-scouting.json
       - name: Validazione della scheda cap table di esempio
         run: python3 scripts/validate_cap_table.py vc-cap-table-simulator/references/example-cap-table.json
+      - name: Validazione della scheda cap table con quote solo percentuali
+        run: python3 scripts/validate_cap_table.py vc-cap-table-simulator/references/example-cap-table-solo-percentuali.json
       - name: Vocabolario di stati (skills-core, commit fissato)
         uses: actions/checkout@v4
         with:

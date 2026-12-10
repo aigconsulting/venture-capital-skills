@@ -6,11 +6,34 @@ import unittest
 from scripts.dilution import simulate
 from scripts.validate_cap_table import compute, validate
 
+EXAMPLE_PCT = pathlib.Path(__file__).resolve().parents[1] / "vc-cap-table-simulator" / "references" / "example-cap-table-solo-percentuali.json"
 EXAMPLE = pathlib.Path(__file__).resolve().parents[1] / "vc-cap-table-simulator" / "references" / "example-cap-table.json"
 
 
 def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
+
+
+def sample_pct():
+    return copy.deepcopy(json.loads(EXAMPLE_PCT.read_text(encoding="utf-8")))
+
+
+def complete(doc):
+    """Scheda COMPLETO valida: soci e pool dichiarati con riferimento, perimetro assente, termini dichiarati."""
+    decl = lambda: {"status": "DICHIARATO", "document_ids": None, "reference": "Messaggio dell'utente del 2026-12-10"}
+    doc["context"]["as_of"] = "2026-12-10"
+    doc["documents"] = []
+    doc["shareholders"] = [{"id": "SH-01", "name": "A", "shares": 6000000, "pct": None, **decl()},
+                           {"id": "SH-02", "name": "B", "shares": 4000000, "pct": None, **decl()}]
+    doc["option_pool"] = {"shares": 0, "pct": None, **decl()}
+    doc["perimeter"] = {k: {"value": "assenti", **decl()} for k in ("safe", "convertibili", "preferenze", "secondari", "diritti_speciali")}
+    r = compute({"SH-01": 6000000, "SH-02": 4000000}, 0, 4000000, 1000000)
+    doc["scenarios"] = [{"id": "SCN-01", "label": "base", "pre_money": 4000000, "investment": 1000000, "pool_target_post_pct": None,
+                         "terms": decl(), "status": "IPOTESI", "result": r}]
+    doc["outcome"] = "COMPLETO"
+    doc["outcome_reason"] = None
+    doc["gaps"] = ["Verificare i dati dichiarati con libro soci e term sheet datati"]
+    return doc
 
 
 def scn(doc, sid):
@@ -156,6 +179,7 @@ class ValidateCapTable(unittest.TestCase):
         a = sample(); a["outcome"] = "COMPLETO"
         scn(a, "SCN-03")["investment"] = 3000000
         s = scn(a, "SCN-03"); s["status"] = "IPOTESI"
+        s["terms"] = {"status": "DICHIARATO", "document_ids": None, "reference": "Dichiarazione del fondatore A"}
         from scripts.validate_cap_table import compute as c
         r = c({"SH-01": 5000000, "SH-02": 3000000, "SH-03": 1000000}, 500000, 9000000, 3000000)
         s["result"] = {**{k: v for k, v in r.items() if k != "ownership"}, "ownership": r["ownership"]}
@@ -217,6 +241,138 @@ class ValidateCapTable(unittest.TestCase):
         self.bad(a, "pool_target_post_pct")
         a = sample(); scn(a, "SCN-02")["pool_target_post_pct"] = 0.01
         self.bad(a, "non calcolabile")
+
+
+class PercentageOnly(unittest.TestCase):
+    bad = ValidateCapTable.bad
+
+    def test_pct_only_example_passes(self):
+        self.assertEqual(validate(sample_pct()), [])
+
+    def test_pct_only_declared_is_allowed_and_blocks_calculation(self):
+        a = sample_pct()
+        a["scenarios"][0]["investment"] = 1500000
+        a["scenarios"][0]["result"] = None
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "BLOCCATO_DA_DATI")
+
+    def test_pct_only_cannot_be_missing_status(self):
+        a = sample_pct(); sh(a, "SH-01")["status"] = "MANCANTE"
+        self.bad(a, "incompatibile con pct valorizzato")
+
+    def test_pct_only_declared_needs_reference_and_verified_needs_document(self):
+        a = sample_pct(); sh(a, "SH-01")["reference"] = None
+        self.bad(a, "DICHIARATO richiede un riferimento")
+        a = sample_pct(); sh(a, "SH-01")["status"] = "VERIFICATO"
+        self.bad(a, "VERIFICATO richiede")
+
+    def test_pct_sum_90_blocks(self):
+        a = sample_pct()
+        sh(a, "SH-01")["pct"] = 0.5; sh(a, "SH-02")["pct"] = 0.3; sh(a, "SH-03")["pct"] = 0.1
+        self.bad(a, "lacuna sulle quote percentuali")
+        a["gaps"].append("Le quote dichiarate sommano al 90%: socio omesso, pool o errore?")
+        self.assertEqual(validate(a), [])
+
+    def test_pct_sum_110_blocks(self):
+        a = sample_pct()
+        sh(a, "SH-01")["pct"] = 0.6; sh(a, "SH-02")["pct"] = 0.3; sh(a, "SH-03")["pct"] = 0.2
+        a["gaps"].append("Le quote dichiarate sommano al 110%")
+        self.assertEqual(validate(a), [])
+        a["scenarios"][0]["status"] = "IPOTESI"
+        self.bad(a, "MANCANTE")
+
+    def test_pct_sum_wrong_prevents_calculation_and_complete(self):
+        a = sample_pct()
+        sh(a, "SH-03")["pct"] = 0.2
+        a["gaps"].append("Quote che sommano al 110%")
+        a["scenarios"][0]["investment"] = 1500000
+        a["scenarios"][0]["result"] = {"post_money": 7500000}
+        self.bad(a, "non si calcola")
+        a["scenarios"][0]["result"] = None
+        a["outcome"] = "COMPLETO"
+        self.bad(a, "COMPLETO")
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "BLOCCATO_DA_DATI")
+
+    def test_pct_sum_tolerance_and_pool_pct(self):
+        a = sample_pct()
+        sh(a, "SH-01")["pct"] = 0.55 + 4e-6
+        self.assertEqual(validate(a), [])
+        a = sample_pct()
+        sh(a, "SH-01")["pct"] = 0.45
+        a["option_pool"]["pct"] = 0.1
+        a["option_pool"]["status"] = "DICHIARATO"; a["option_pool"]["reference"] = "Messaggio dell'utente del 2026-03-01"
+        self.assertEqual(validate(a), [])
+
+
+class CompleteRule(unittest.TestCase):
+    bad = ValidateCapTable.bad
+
+    def test_complete_with_declared_data_and_reference_is_allowed(self):
+        self.assertEqual(validate(complete(sample())), [])
+
+    def test_complete_with_declared_data_needs_gaps(self):
+        a = complete(sample()); a["gaps"] = []
+        self.bad(a, "gaps con le verifiche da fare")
+
+    def test_complete_needs_round_terms(self):
+        a = complete(sample()); del a["scenarios"][0]["terms"]
+        self.bad(a, "terms")
+        a = complete(sample()); a["scenarios"][0]["terms"]["reference"] = None
+        self.bad(a, "DICHIARATO richiede un riferimento")
+        a = complete(sample()); a["scenarios"][0]["terms"]["status"] = "VERIFICATO"
+        self.bad(a, "VERIFICATO richiede")
+
+    def test_complete_rejects_unconfirmed_statuses(self):
+        a = complete(sample()); sh(a, "SH-01")["status"] = "DA_CONFERMARE"
+        self.bad(a, "SH-01 deve essere VERIFICATO o DICHIARATO")
+        a = complete(sample()); a["option_pool"]["status"] = "DA_CONFERMARE"
+        self.bad(a, "option_pool deve essere")
+
+    def test_complete_rejects_unknown_perimeter(self):
+        a = complete(sample())
+        a["perimeter"]["safe"] = {"value": "non_noto", "status": "MANCANTE", "document_ids": None, "reference": None}
+        self.bad(a, "perimetro ignoto")
+
+    def test_complete_verified_terms_with_term_sheet(self):
+        a = complete(sample())
+        a["documents"] = [{"id": "DOC-01", "ref": "Term sheet", "kind": "term_sheet", "date": "2026-12-01", "examined": True}]
+        a["scenarios"][0]["terms"] = {"status": "VERIFICATO", "document_ids": ["DOC-01"], "reference": None}
+        self.assertEqual(validate(a), [])
+
+    def test_partial_with_declared_data_still_allowed(self):
+        a = complete(sample()); a["outcome"] = "PARZIALE"; a["outcome_reason"] = "dati solo dichiarati"
+        self.assertEqual(validate(a), [])
+
+
+class PoolSemantics(unittest.TestCase):
+    bad = ValidateCapTable.bad
+
+    def test_pool_zero_declared_vs_unknown(self):
+        a = sample(); a["option_pool"] = {"shares": 0, "status": "DICHIARATO", "document_ids": None, "reference": "Messaggio dell'utente: nessun pool"}
+        self.assertFalse(any("option_pool" in e for e in validate(a)))  # i risultati andrebbero ricalcolati, il pool no
+        a["option_pool"]["reference"] = None
+        self.bad(a, "DICHIARATO richiede un riferimento")
+        a = sample(); a["option_pool"] = {"shares": 0, "status": "MANCANTE", "document_ids": None, "reference": None}
+        self.bad(a, "incompatibile con un valore presente")
+        a = sample(); a["option_pool"] = {"shares": None, "status": "DICHIARATO", "document_ids": None, "reference": "x"}
+        self.bad(a, "null ammesso solo")
+
+    def test_unknown_pool_blocks_calculation(self):
+        a = sample(); a["option_pool"] = {"shares": None, "status": "MANCANTE", "document_ids": None, "reference": None}
+        self.bad(a, "non si calcola")
+
+    def test_pool_target_is_a_fraction_not_a_percentage(self):
+        a = sample(); scn(a, "SCN-02")["pool_target_post_pct"] = 10
+        self.bad(a, "0.1 = 10%")
+        a = sample(); scn(a, "SCN-02")["pool_target_post_pct"] = 0
+        self.bad(a, "pool_target_post_pct")
+
+    def test_pool_target_counts_existing_pool(self):
+        r = compute({"A": 5000000, "B": 3000000}, 500000, 9000000, 3000000, 0.10)
+        self.assertAlmostEqual(r["pool_post_pct"], 0.10)
+        self.assertAlmostEqual(r["new_pool_shares"], 0.10 * r["post_total_shares"] - 500000)
 
 
 if __name__ == "__main__":

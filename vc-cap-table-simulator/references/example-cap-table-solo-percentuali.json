@@ -1,0 +1,109 @@
+{
+  "context": {
+    "company": "Startup Demo S.r.l. (dato sintetico)",
+    "currency": "EUR",
+    "as_of": "2026-03-01"
+  },
+  "outcome": "BLOCCATO_DA_DATI",
+  "outcome_reason": "Quote note solo in percentuale (dichiarate dall'utente): numero di azioni e importo dell'investimento non forniti, nessun calcolo",
+  "documents": [
+    {
+      "id": "DOC-01",
+      "ref": "Messaggio dell'utente del 2026-03-01 (sintetico)",
+      "kind": "dichiarazione",
+      "date": "2026-03-01",
+      "examined": false
+    }
+  ],
+  "shareholders": [
+    {
+      "id": "SH-01",
+      "name": "Socio A (dato sintetico)",
+      "shares": null,
+      "pct": 0.55,
+      "status": "DICHIARATO",
+      "document_ids": [
+        "DOC-01"
+      ],
+      "reference": "Messaggio dell'utente del 2026-03-01: quota 55%, azioni non fornite"
+    },
+    {
+      "id": "SH-02",
+      "name": "Socio B (dato sintetico)",
+      "shares": null,
+      "pct": 0.35,
+      "status": "DICHIARATO",
+      "document_ids": [
+        "DOC-01"
+      ],
+      "reference": "Messaggio dell'utente del 2026-03-01: quota 35%, azioni non fornite"
+    },
+    {
+      "id": "SH-03",
+      "name": "Socio C (dato sintetico)",
+      "shares": null,
+      "pct": 0.1,
+      "status": "DICHIARATO",
+      "document_ids": [
+        "DOC-01"
+      ],
+      "reference": "Messaggio dell'utente del 2026-03-01: quota 10%, azioni non fornite"
+    }
+  ],
+  "option_pool": {
+    "shares": null,
+    "pct": null,
+    "status": "MANCANTE",
+    "document_ids": null,
+    "reference": null
+  },
+  "perimeter": {
+    "safe": {
+      "value": "non_noto",
+      "status": "MANCANTE",
+      "document_ids": null,
+      "reference": null
+    },
+    "convertibili": {
+      "value": "non_noto",
+      "status": "MANCANTE",
+      "document_ids": null,
+      "reference": null
+    },
+    "preferenze": {
+      "value": "non_noto",
+      "status": "MANCANTE",
+      "document_ids": null,
+      "reference": null
+    },
+    "secondari": {
+      "value": "non_noto",
+      "status": "MANCANTE",
+      "document_ids": null,
+      "reference": null
+    },
+    "diritti_speciali": {
+      "value": "non_noto",
+      "status": "MANCANTE",
+      "document_ids": null,
+      "reference": null
+    }
+  },
+  "scenarios": [
+    {
+      "id": "SCN-01",
+      "label": "Round non simulabile: mancano azioni e importo",
+      "pre_money": 5000000,
+      "investment": null,
+      "pool_target_post_pct": null,
+      "status": "MANCANTE",
+      "result": null
+    }
+  ],
+  "gaps": [
+    "Numero di azioni per socio e del pool (libro soci o visura)",
+    "Importo dell'investimento e valuta",
+    "Perimetro strumenti (SAFE, convertibili, preferenze, secondari, diritti speciali)"
+  ],
+  "pending_decisions": []
+}

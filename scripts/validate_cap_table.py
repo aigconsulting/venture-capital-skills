@@ -125,14 +125,24 @@ def _walk(node, path, errors):
         errors.append(f"{path}: numero non finito")
 
 
-def _claim(tag, obj, key, docs, errors, value_ok, value_msg):
-    """Controlla un'affermazione sui fatti: valore o null, stato, riferimento, documenti."""
+def _claim(tag, obj, key, docs, errors, value_ok, value_msg, alt=None):
+    """Controlla un'affermazione sui fatti: valore o null, stato, riferimento, documenti.
+
+    alt: chiave alternativa (es. pct) con cui il fatto può essere noto anche con `key` null:
+    in tal caso lo stato descrive il dato alternativo (DICHIARATO con riferimento, mai MANCANTE).
+    """
     value = obj.get(key)
     status = obj.get("status")
     if status not in STATUSES:
         errors.append(f"{tag}.status: uno tra {sorted(STATUSES)}")
         return value, False
     if value is None:
+        if alt is not None and obj.get(alt) is not None:
+            if status in ("MANCANTE", "NON_APPLICABILE"):
+                errors.append(f"{tag}.status: {status} incompatibile con {alt} valorizzato (quota nota ma {key} null: usare DICHIARATO con riferimento, o VERIFICATO con documento)")
+            else:
+                _support(tag, obj, status, docs, errors)
+            return None, False
         if status not in UNKNOWN_STATUSES | {"NON_APPLICABILE"}:
             errors.append(f"{tag}.{key}: null ammesso solo con stato tra {sorted(UNKNOWN_STATUSES | {'NON_APPLICABILE'})}")
         return None, False
@@ -141,20 +151,25 @@ def _claim(tag, obj, key, docs, errors, value_ok, value_msg):
         return None, False
     if status in ("MANCANTE", "NON_APPLICABILE"):
         errors.append(f"{tag}.status: {status} incompatibile con un valore presente")
+    _support(tag, obj, status, docs, errors)
+    return value, True
+
+
+def _support(tag, obj, status, docs, errors, kinds=VERIFYING_KINDS):
+    """Documenti e riferimento a sostegno dello stato."""
     ids = obj.get("document_ids")
     if ids is not None and (not isinstance(ids, list) or not all(isinstance(x, str) and x in docs for x in ids)):
         errors.append(f"{tag}.document_ids: elenco di id presenti in documents oppure null")
         ids = None
-    verifying = [docs[x] for x in ids or [] if _doc_verifies(docs[x])]
+    verifying = [docs[x] for x in ids or [] if _doc_verifies(docs[x], kinds)]
     if status == "VERIFICATO" and not verifying:
-        errors.append(f"{tag}: VERIFICATO richiede un documento ({sorted(VERIFYING_KINDS)}) esaminato e datato; altrimenti DICHIARATO con riferimento")
+        errors.append(f"{tag}: VERIFICATO richiede un documento ({sorted(kinds)}) esaminato e datato; altrimenti DICHIARATO con riferimento")
     if status == "DICHIARATO" and not _text(obj.get("reference")):
         errors.append(f"{tag}.reference: DICHIARATO richiede un riferimento (chi lo ha dichiarato, dove, quando)")
-    return value, True
 
 
-def _doc_verifies(d):
-    return d.get("kind") in VERIFYING_KINDS and d.get("examined") is True and _full_date(d.get("date"))
+def _doc_verifies(d, kinds=VERIFYING_KINDS):
+    return d.get("kind") in kinds and d.get("examined") is True and _full_date(d.get("date"))
 
 
 # ---------------------------------------------------------------- validazione
@@ -228,7 +243,7 @@ def validate(doc):
         seen.add(hid)
         if not _text(h.get("name")):
             errors.append(f"{tag}.name: richiesto")
-        val, ok = _claim(tag, h, "shares", docs, errors, _int_pos, "numero intero di azioni > 0 oppure null se non noto (mai 0)")
+        val, ok = _claim(tag, h, "shares", docs, errors, _int_pos, "numero intero di azioni > 0 oppure null se non noto (mai 0)", alt="pct")
         if ok:
             shares[hid] = val
         else:
@@ -243,15 +258,22 @@ def validate(doc):
         holders_ok = False
 
     pool = doc.get("option_pool")
-    pool_shares, pool_ok = None, False
+    pool_shares, pool_ok, pool_pct = None, False, None
     if not isinstance(pool, dict):
         errors.append("option_pool: oggetto richiesto (shares null se non noto)")
     else:
         pool_shares, pool_ok = _claim("option_pool", pool, "shares", docs, errors,
                                       lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0,
-                                      "numero intero di azioni >= 0 dichiarato oppure null se non noto")
+                                      "numero intero di azioni >= 0 dichiarato oppure null se non noto", alt="pct")
+        pp = pool.get("pct")
+        if pp is not None:
+            if not _num(pp) or not 0 < pp < 1:
+                errors.append("option_pool.pct: frazione in (0, 1) oppure null (pool 0 = shares 0 dichiarato, non pct)")
+            else:
+                pool_pct = pp
 
     # quote dichiarate: coerenti con le azioni e somma 100%
+    pct_incoherent = False
     if holders_ok and pool_ok and declared_pct:
         tot = sum(shares.values()) + pool_shares
         for hid, p in declared_pct.items():
@@ -259,6 +281,14 @@ def validate(doc):
                 errors.append(f"{hid}.pct: non coerente con le azioni (atteso {shares[hid] / tot:.6f})")
         if len(declared_pct) == len(shares) and not _close(sum(declared_pct.values()) + pool_shares / tot, 1, TOL_SUM):
             errors.append("shareholders.pct: le quote (pool incluso) devono sommare al 100%")
+        if pool_pct is not None and not _close(pool_pct, pool_shares / tot, TOL_FRACTION):
+            errors.append(f"option_pool.pct: non coerente con le azioni (atteso {pool_shares / tot:.6f})")
+    elif hl and len(declared_pct) == len(hl):
+        # quote solo percentuali (azioni non note): soci + pool dichiarato devono fare 100%
+        total_pct = sum(declared_pct.values()) + (pool_pct or 0.0)
+        if not _close(total_pct, 1, TOL_SUM):
+            pct_incoherent = True
+            pct_total = total_pct
 
     # perimetro
     per = doc.get("perimeter")
@@ -308,12 +338,20 @@ def validate(doc):
             if val is not None and (not _num(val) or val <= 0):
                 errors.append(f"{tag}.{f}: numero positivo oppure null se non fornito (mai 0)")
         if pt is not None and (not _num(pt) or not 0 < pt < 1):
-            errors.append(f"{tag}.pool_target_post_pct: frazione tra 0 e 1 (esclusi) oppure null (nessun top-up)")
+            errors.append(f"{tag}.pool_target_post_pct: frazione tra 0 e 1 (esclusi) oppure null (nessun top-up); 0.1 = 10% del capitale post-round, non 10")
+        terms = s.get("terms")
+        if terms is not None:
+            if not isinstance(terms, dict) or terms.get("status") not in STATUSES:
+                errors.append(f"{tag}.terms: oggetto con status del vocabolario, document_ids e reference oppure null")
+            elif terms["status"] in ("MANCANTE", "NON_APPLICABILE"):
+                errors.append(f"{tag}.terms.status: {terms['status']} incompatibile con termini del round forniti")
+            else:
+                _support(f"{tag}.terms", terms, terms["status"], docs, errors, kinds={"term_sheet"})
         status, result = s.get("status"), s.get("result")
         if status not in SCENARIO_STATUSES:
             errors.append(f"{tag}.status: uno tra {sorted(SCENARIO_STATUSES)} (gli scenari sono ipotesi, non decisioni né previsioni)")
             continue
-        data_ok = holders_ok and pool_ok and _num(v) and v > 0 and _num(i) and i > 0
+        data_ok = holders_ok and pool_ok and not pct_incoherent and _num(v) and v > 0 and _num(i) and i > 0
         if per_present:
             n_na += 1
             if status != "NON_APPLICABILE" or result is not None:
@@ -343,6 +381,11 @@ def validate(doc):
         n_computed += 1
         _check_result(tag, result, exp, errors)
 
+    if pct_incoherent:
+        gl = doc.get("gaps")
+        if not (isinstance(gl, list) and any(isinstance(g, str) and re.search(r"somm|quot|percent|%", g, re.I) for g in gl)):
+            errors.append(f"gaps: dichiarare la lacuna sulle quote percentuali che sommano {pct_total:.1%} e non 100% (nessun calcolo, nessuna normalizzazione)")
+
     # coerenza dell'esito
     if outcome in OUTCOMES:
         blocked = outcome in ("BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI")
@@ -362,6 +405,21 @@ def validate(doc):
                 errors.append("outcome COMPLETO richiede almeno uno scenario e tutti gli scenari calcolati")
             if ctx.get("currency") is None:
                 errors.append("outcome COMPLETO incompatibile con valuta non fornita")
+            if pct_incoherent:
+                errors.append("outcome COMPLETO incompatibile con quote percentuali che non sommano al 100%")
+            relied = [(h.get("id"), h.get("status")) for h in hl if isinstance(h, dict)]
+            relied.append(("option_pool", pool.get("status") if isinstance(pool, dict) else None))
+            if isinstance(per, dict):
+                relied += [(f"perimeter.{k}", per[k].get("status")) for k in PERIMETER_KEYS if isinstance(per.get(k), dict)]
+            for s in sl:
+                if isinstance(s, dict) and s.get("status") == "IPOTESI" and s.get("result") is not None:
+                    t = s.get("terms")
+                    relied.append((f"{s.get('id')}.terms", t.get("status") if isinstance(t, dict) else None))
+            for name, st in relied:
+                if st not in ("VERIFICATO", "DICHIARATO"):
+                    errors.append(f"outcome COMPLETO: {name} deve essere VERIFICATO o DICHIARATO con riferimento (per gli scenari: terms con i termini del round), trovato {st!r}")
+            if any(st == "DICHIARATO" for _, st in relied) and not (isinstance(doc.get("gaps"), list) and doc["gaps"] and all(_text(g) for g in doc["gaps"])):
+                errors.append("outcome COMPLETO con dati solo DICHIARATI: gaps con le verifiche da fare richiesti (i risultati restano IPOTESI)")
     return errors
 
 
