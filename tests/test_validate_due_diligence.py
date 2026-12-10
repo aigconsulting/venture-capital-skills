@@ -1,0 +1,204 @@
+import copy
+import json
+import pathlib
+import unittest
+
+from scripts.validate_due_diligence import validate
+
+EXAMPLE = pathlib.Path(__file__).resolve().parents[1] / "vc-due-diligence-planner" / "references" / "example-due-diligence.json"
+
+
+def sample():
+    return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
+
+
+def d(doc, did):
+    return next(x for x in doc["documents"] if x["id"] == did)
+
+
+def complete():
+    """Piano COMPLETO: tutti i documenti esaminati, nessun conflitto."""
+    a = sample()
+    a["conflicts"] = []
+    a["documents"] = [x for x in a["documents"] if x["id"] in ("DOC-01", "DOC-02", "DOC-03", "DOC-09")]
+    a["unsupported_notes"] = []
+    base = {"source": "documento", "state": "esaminato", "date": "2026-02-01", "examined": True, "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
+    for i, (area, title) in enumerate([("finanziaria", "Bilancio"), ("tecnica", "Titolarità software"), ("commerciale", "Contratti clienti"), ("team", "Contratti fondatori")], start=10):
+        a["documents"].append(dict(base, id=f"DOC-{i}", area=area, title=title, ref=f"{title}.pdf (sintetico)"))
+    d(a, "DOC-09")["area"] = "team"
+    a["outcome"] = "COMPLETO"; a["outcome_reason"] = None; a["gaps"] = []
+    return a
+
+
+class ValidateDueDiligence(unittest.TestCase):
+    def bad(self, doc, fragment):
+        errs = validate(doc)
+        self.assertTrue(any(fragment in e for e in errs), f"{fragment!r} non trovato in {errs}")
+
+    def test_example_passes(self):
+        self.assertEqual(validate(sample()), [])
+
+    def test_complete_plan_passes(self):
+        self.assertEqual(validate(complete()), [])
+
+    # null-friendly e segnaposto
+    def test_nulls_allowed_placeholders_rejected(self):
+        a = sample(); a["context"]["stage"] = None
+        self.assertEqual(validate(a), [])
+        for ph in ("non indicato", "n.d.", "N/A", "TBD", "da definire", "ignoto", "unknown", "-"):
+            a = sample(); a["context"]["stage"] = ph
+            self.bad(a, "segnaposto")
+
+    # cinque aree
+    def test_five_areas_required(self):
+        a = sample(); a["areas"] = a["areas"][:4]
+        self.bad(a, "tutte e cinque le aree")
+        a = sample(); a["areas"][0]["area"] = "ambientale"
+        self.bad(a, "areas: area ammessa")
+
+    def test_not_applicable_area_needs_reason_and_no_documents(self):
+        a = sample(); a["areas"][2]["applicable"] = False
+        self.bad(a, "motivo richiesto")
+        a["areas"][2]["reason"] = "Attività senza componente tecnologica, dichiarata dall'utente il 2026-02-28"
+        self.bad(a, "area non applicabile, nessun documento")
+        a["documents"] = [x for x in a["documents"] if x["area"] != "tecnica"]
+        self.assertEqual(validate(a), [])
+
+    # stati dei documenti
+    def test_examined_document_needs_date_ref_and_verified(self):
+        a = sample(); d(a, "DOC-01")["date"] = None
+        self.bad(a, "esaminato richiede")
+        a = sample(); d(a, "DOC-01")["status"] = "DICHIARATO"
+        self.bad(a, "è VERIFICATO")
+
+    def test_verified_needs_examined_document_not_chat(self):
+        a = sample(); x = d(a, "DOC-05"); x["status"] = "VERIFICATO"
+        self.bad(a, "VERIFICATO richiede un documento esaminato")
+        a = sample(); x = d(a, "DOC-01"); x["source"] = "dichiarazione"
+        self.bad(a, "source documento")
+
+    def test_declared_document_needs_reference(self):
+        a = sample(); d(a, "DOC-05")["reference"] = None
+        self.bad(a, "DICHIARATO richiede un riferimento")
+
+    def test_received_not_examined(self):
+        a = sample(); d(a, "DOC-04")["examined"] = True
+        self.bad(a, "examined true solo con state esaminato")
+        a = sample(); d(a, "DOC-04")["status"] = "VERIFICATO"
+        self.bad(a, "VERIFICATO richiede")
+
+    def test_missing_document_has_no_ref_or_date(self):
+        a = sample(); d(a, "DOC-06")["ref"] = "bozza.pdf"
+        self.bad(a, "mancante non ha ref")
+        a = sample(); d(a, "DOC-06")["status"] = "VERIFICATO"
+        self.bad(a, "mancante è MANCANTE")
+
+    def test_document_date_not_after_as_of(self):
+        a = sample(); d(a, "DOC-01")["date"] = "2026-12-31"
+        self.bad(a, "successiva alla data di analisi")
+
+    def test_not_applicable_document_needs_reason(self):
+        a = sample(); d(a, "DOC-09")["reason"] = None
+        self.bad(a, "NON_APPLICABILE richiede")
+
+    def test_unknown_status_rejected(self):
+        a = sample(); d(a, "DOC-06")["status"] = "ESAMINATO"
+        self.bad(a, "vocabolario")
+
+    # red flag
+    def test_red_flag_needs_examined_document(self):
+        a = sample(); a["red_flags"][0]["document_ids"] = ["DOC-04"]
+        self.bad(a, "solo documenti esaminati")
+        a = sample(); a["red_flags"][0]["document_ids"] = []
+        self.bad(a, "supportata da almeno un documento esaminato")
+        a = sample(); a["red_flags"][0]["document_ids"] = ["DOC-99"]
+        self.bad(a, "supportata da almeno un documento esaminato")
+
+    def test_chat_claim_is_a_note_not_red_flag(self):
+        a = sample(); a["unsupported_notes"][0]["status"] = "VERIFICATO"
+        self.bad(a, "non è una red flag")
+        a = sample(); a["unsupported_notes"][0]["reference"] = None
+        self.bad(a, "riferimento richiesto")
+
+    def test_red_flag_status_and_priority(self):
+        a = sample(); a["red_flags"][0]["status"] = "IPOTESI"
+        self.bad(a, "VERIFICATO")
+        a = sample(); a["red_flags"][0]["priority"] = None; a["red_flags"][0]["priority_status"] = None
+        self.bad(a, "priorità PROPOSTA richiesta")
+
+    # priorità
+    def test_priority_is_proposal(self):
+        a = sample(); d(a, "DOC-01")["priority_status"] = "VERIFICATO"
+        self.bad(a, "PROPOSTA")
+        a = sample(); d(a, "DOC-01")["priority_status"] = "DECISIONE_APPROVATA"
+        self.bad(a, "approval_ref")
+        d(a, "DOC-01")["approval_ref"] = "Approvata dall'utente il 2026-03-01"
+        self.assertEqual(validate(a), [])
+        a = sample(); d(a, "DOC-01")["priority"] = "urgentissima"
+        self.bad(a, "priority")
+
+    # conflitti
+    def test_conflict_needs_two_examined_documents_and_null_value(self):
+        a = sample(); a["conflicts"][0]["document_ids"] = ["DOC-01"]
+        self.bad(a, "almeno due documenti esaminati distinti")
+        a = sample(); a["conflicts"][0]["document_ids"] = ["DOC-01", "DOC-04"]
+        self.bad(a, "solo documenti esaminati")
+        a = sample(); a["conflicts"][0]["document_ids"] = ["DOC-01", "DOC-01"]
+        self.bad(a, "document_ids")
+        a = sample(); a["conflicts"][0]["value"] = "Roma"
+        self.bad(a, "value")
+
+    # esiti
+    def test_non_complete_needs_reason_and_gaps(self):
+        a = sample(); a["outcome_reason"] = None
+        self.bad(a, "outcome_reason")
+        a = sample(); a["gaps"] = []
+        self.bad(a, "gaps")
+
+    def test_complete_rejected_with_unknown_subject(self):
+        a = complete(); a["context"]["company"] = None
+        self.bad(a, "BLOCCATO_DA_DATI")
+        a = complete(); a["context"]["transaction_type"] = None
+        self.bad(a, "BLOCCATO_DA_DATI")
+        a = complete(); a["context"]["jurisdiction"] = None
+        self.bad(a, "giurisdizione ignota")
+
+    def test_complete_rejected_with_unexamined_or_missing_documents(self):
+        a = complete(); d(a, "DOC-10").update(state="ricevuto", examined=False, status="DA_CONFERMARE")
+        self.bad(a, "non esaminato")
+        a = complete(); d(a, "DOC-11").update(state="mancante", ref=None, date=None, examined=False, status="MANCANTE")
+        self.bad(a, "COMPLETO")
+
+    def test_complete_rejected_with_conflict_or_area_without_examined_document(self):
+        a = complete(); a["conflicts"] = sample()["conflicts"]
+        self.bad(a, "conflitti tra fonti aperti")
+        a = complete(); a["documents"] = [x for x in a["documents"] if x["area"] != "commerciale"]
+        self.bad(a, "area commerciale non ha alcun documento esaminato")
+
+    def test_blocked_outcomes(self):
+        a = sample(); a["context"]["company"] = None; a["areas"] = []; a["documents"] = []; a["red_flags"] = []; a["conflicts"] = []
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "ignoti")
+        a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "soggetto e operazione sono noti")
+        a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(a, "incompatibile con documenti esaminati")
+        for x in a["documents"]:
+            if x["state"] == "esaminato":
+                x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None)
+        a["red_flags"] = []; a["conflicts"] = []
+        self.assertEqual(validate(a), [])
+
+    # niente giudizi
+    def test_no_investability_judgement(self):
+        for k in ("investibilita", "score", "rating", "giudizio", "go_no_go", "probabilita", "garanzia", "parere"):
+            a = sample(); a[k] = "x"
+            self.bad(a, "campo non ammesso")
+        a = sample(); a["red_flags"][0]["description"] = "Società non investibile"
+        self.bad(a, "giudizio di investibilità")
+
+
+if __name__ == "__main__":
+    unittest.main()
