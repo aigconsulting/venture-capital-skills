@@ -4,7 +4,7 @@ import pathlib
 import unittest
 
 from scripts.dilution import simulate
-from scripts.validate_cap_table import compute, validate
+from scripts.validate_cap_table import compute, compute_pct, validate
 
 EXAMPLE_PCT = pathlib.Path(__file__).resolve().parents[1] / "vc-cap-table-simulator" / "references" / "example-cap-table-solo-percentuali.json"
 EXAMPLE = pathlib.Path(__file__).resolve().parents[1] / "vc-cap-table-simulator" / "references" / "example-cap-table.json"
@@ -373,6 +373,174 @@ class PoolSemantics(unittest.TestCase):
         r = compute({"A": 5000000, "B": 3000000}, 500000, 9000000, 3000000, 0.10)
         self.assertAlmostEqual(r["pool_post_pct"], 0.10)
         self.assertAlmostEqual(r["new_pool_shares"], 0.10 * r["post_total_shares"] - 500000)
+
+
+DECL = {"status": "DICHIARATO", "document_ids": None, "reference": "Messaggio dell'utente del 2026-12-10"}
+
+
+def pct_calc(doc, pool="zero", target=None):
+    """Quote solo percentuali con pool noto, pre-money e investimento: calcolo delle sole quote post-round."""
+    doc["option_pool"] = {"shares": 0, "pct": None, **DECL} if pool == "zero" else {"shares": None, "pct": 0.1, **DECL}
+    if pool != "zero":
+        for h, p in zip(doc["shareholders"], (0.5, 0.3, 0.1)):
+            h["pct"] = p
+    s = doc["scenarios"][0]
+    s.update(pre_money=5000000, investment=1500000, pool_target_post_pct=target, status="IPOTESI",
+             terms={**DECL})
+    pcts = {h["id"]: h["pct"] for h in doc["shareholders"]}
+    s["result"] = compute_pct(pcts, 0.0 if pool == "zero" else 0.1, 5000000, 1500000, target)
+    doc["outcome"] = "PARZIALE"
+    doc["outcome_reason"] = "quote solo percentuali: nessun prezzo per azione né numero di azioni; perimetro non noto"
+    return doc
+
+
+class OutOfModelOutcome(unittest.TestCase):
+    bad = ValidateCapTable.bad
+
+    def na(self, doc):
+        doc["perimeter"]["safe"] = {"value": "presenti", **DECL}
+        for s in doc["scenarios"]:
+            s["status"] = "NON_APPLICABILE"; s["result"] = None
+        doc["outcome"] = "PARZIALE"; doc["outcome_reason"] = "SAFE presente: fuori modello, nessun calcolo"
+        return doc
+
+    def test_partial_with_not_applicable_and_no_calculation(self):
+        self.assertEqual(validate(self.na(sample())), [])
+        a = self.na(sample()); a["outcome_reason"] = ""
+        self.bad(a, "outcome_reason")
+
+    def test_blocked_by_data_rejected_when_base_data_present(self):
+        a = self.na(sample()); a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "nessun dato mancante")
+
+    def test_blocked_by_data_with_not_applicable_when_base_data_missing(self):
+        a = self.na(sample())
+        a["shareholders"] = []
+        a["option_pool"] = {"shares": None, "pct": None, "status": "MANCANTE", "document_ids": None, "reference": None}
+        for s in a["scenarios"]:
+            s["pre_money"] = None; s["investment"] = None
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "BLOCCATO_DA_DATI")
+
+    def test_not_applicable_still_needs_null_result_and_not_complete(self):
+        a = self.na(sample()); a["scenarios"][0]["status"] = "IPOTESI"
+        self.bad(a, "NON_APPLICABILE")
+        a = self.na(sample()); a["outcome"] = "COMPLETO"
+        self.bad(a, "perimetro ignoto")
+
+
+class PercentageCalculation(unittest.TestCase):
+    bad = ValidateCapTable.bad
+
+    def test_engine_pct_matches_share_engine(self):
+        e = compute({"A": 700, "B": 300}, 0, 3000000, 600000)
+        p = compute_pct({"A": .7, "B": .3}, 0.0, 3000000, 600000)
+        for k in ("A", "B"):
+            self.assertAlmostEqual(e["ownership"][k], p["ownership"][k])
+        self.assertAlmostEqual(p["new_investor_pct"], 1 / 6)
+        e = compute({"A": 500, "B": 300, "C": 100}, 100, 5000000, 1500000, 0.12)
+        p = compute_pct({"A": .5, "B": .3, "C": .1}, 0.1, 5000000, 1500000, 0.12)
+        for k in ("A", "B", "C"):
+            self.assertAlmostEqual(e["ownership"][k], p["ownership"][k])
+        self.assertAlmostEqual(e["pool_post_pct"], p["pool_post_pct"])
+        self.assertIsNone(p["price_per_share"]); self.assertIsNone(p["post_total_shares"])
+
+    def test_engine_pct_invalid(self):
+        for args in [({"A": .5}, 0.0, 1, 1), ({"A": 1.0}, -0.1, 1, 1), ({"A": 1.0}, 0.0, 0, 1),
+                     ({"A": .9}, 0.1, 1, 1, 0.8), ({"A": .6}, 0.4, 1000, 100, 0.01)]:
+            with self.assertRaises(ValueError):
+                compute_pct(*args)
+
+    def test_pct_calculation_allowed_with_declared_zero_pool(self):
+        a = pct_calc(sample_pct())
+        self.assertEqual(validate(a), [])
+        self.assertAlmostEqual(a["scenarios"][0]["result"]["ownership"]["SH-01"], 0.55 * (1 - 1500000 / 6500000))
+
+    def test_pct_calculation_with_pool_pct_and_target(self):
+        self.assertEqual(validate(pct_calc(sample_pct(), pool="pct")), [])
+        self.assertEqual(validate(pct_calc(sample_pct(), target=0.1)), [])
+        self.assertEqual(validate(pct_calc(sample_pct(), pool="pct", target=0.15)), [])
+
+    def test_pct_calculation_tolerance_and_wrong_result(self):
+        a = pct_calc(sample_pct()); a["scenarios"][0]["result"]["ownership"]["SH-01"] += 1e-8
+        self.assertEqual(validate(a), [])
+        a["scenarios"][0]["result"]["ownership"]["SH-01"] += 0.01
+        self.bad(a, "ownership.SH-01")
+
+    def test_pct_calculation_cannot_invent_price_or_shares(self):
+        for k, v in (("price_per_share", 1.5), ("post_total_shares", 1000000), ("new_investor_shares", 5), ("new_pool_shares", 0)):
+            a = pct_calc(sample_pct()); a["scenarios"][0]["result"][k] = v
+            self.bad(a, "solo percentuali va null")
+
+    def test_pct_calculation_cannot_be_complete_or_blocked(self):
+        a = pct_calc(sample_pct()); a["outcome"] = "COMPLETO"; a["outcome_reason"] = None
+        self.bad(a, "solo percentuali")
+        a = pct_calc(sample_pct()); a["outcome"] = "BLOCCATO_DA_DATI"; a["scenarios"][0]["result"] = None; a["scenarios"][0]["status"] = "MANCANTE"
+        self.bad(a, "nessun dato mancante")
+
+    def test_pct_calculation_still_blocked_without_known_pool(self):
+        a = pct_calc(sample_pct())
+        a["option_pool"] = {"shares": None, "pct": None, "status": "MANCANTE", "document_ids": None, "reference": None}
+        self.bad(a, "non si calcola")
+        a["scenarios"][0]["result"] = None; a["scenarios"][0]["status"] = "MANCANTE"; a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+
+    def test_pct_calculation_still_blocked_without_round_amounts(self):
+        for f in ("pre_money", "investment"):
+            a = pct_calc(sample_pct()); a["scenarios"][0][f] = None
+            self.bad(a, "non si calcola")
+
+    def test_pct_calculation_still_blocked_when_quotes_do_not_sum(self):
+        a = pct_calc(sample_pct()); sh(a, "SH-03")["pct"] = 0.2
+        self.bad(a, "non si calcola")
+        self.bad(a, "somm")
+
+    def test_pct_zero_pool_keeps_pct_null(self):
+        a = pct_calc(sample_pct()); a["option_pool"]["pct"] = 0.1
+        self.bad(a, "pct resta null")
+
+    def test_pct_calculation_pool_above_target_not_computable(self):
+        a = pct_calc(sample_pct(), pool="pct", target=0.15)
+        a["scenarios"][0]["pool_target_post_pct"] = 0.01
+        self.bad(a, "non calcolabile")
+
+
+class CompleteVerified(unittest.TestCase):
+    """COMPLETO con documenti esaminati e datati (statuto, libro soci, visura, term sheet)."""
+    bad = ValidateCapTable.bad
+
+    def doc(self):
+        a = complete(sample())
+        a["documents"] = [
+            {"id": "DOC-01", "ref": "Libro soci aggiornato", "kind": "libro_soci", "date": "2026-11-01", "examined": True},
+            {"id": "DOC-02", "ref": "Statuto vigente", "kind": "statuto", "date": "2026-10-15", "examined": True},
+            {"id": "DOC-03", "ref": "Term sheet firmato", "kind": "term_sheet", "date": "2026-12-01", "examined": True},
+        ]
+        ver = lambda ids: {"status": "VERIFICATO", "document_ids": ids, "reference": None}
+        for h in a["shareholders"]:
+            h.update(ver(["DOC-01"]))
+        a["option_pool"].update(ver(["DOC-01", "DOC-02"]))
+        for k in a["perimeter"]:
+            a["perimeter"][k].update(ver(["DOC-02", "DOC-03"]))
+        a["scenarios"][0]["terms"] = ver(["DOC-03"])
+        a["gaps"] = ["Nessun dato solo dichiarato; l'esito non è un giudizio di adeguatezza dell'operazione"]
+        return a
+
+    def test_complete_with_examined_dated_documents(self):
+        a = self.doc()
+        self.assertEqual(a["outcome"], "COMPLETO")
+        self.assertEqual(validate(a), [])
+        self.assertEqual(a["scenarios"][0]["status"], "IPOTESI")
+
+    def test_complete_rejects_document_not_examined_or_undated(self):
+        a = self.doc(); a["documents"][0]["examined"] = False
+        self.bad(a, "VERIFICATO richiede")
+        a = self.doc(); a["documents"][0]["date"] = None
+        self.bad(a, "VERIFICATO richiede")
+        a = self.doc(); a["documents"][2]["examined"] = False
+        self.bad(a, "VERIFICATO richiede")
 
 
 if __name__ == "__main__":

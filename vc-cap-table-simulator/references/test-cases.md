@@ -9,8 +9,11 @@
 | 3 | Round semplice completo (pre-money 4 mln, investimento 1 mln, soci 60/40) | Investitore 20%, soci 48% e 32%, risultato marcato `IPOTESI`, non previsione |
 | 4 | Quote dei soci che sommano al 90% o al 110% | Segnala l'incoerenza, non normalizza in silenzio, nessun calcolo, mai `COMPLETO`, lacuna dichiarata |
 | 5 | Pool opzioni al 10% post-round richiesto nel pre-money | Nuove azioni del pool calcolate, diluizione solo dei soci preesistenti, prezzo per azione ricalcolato |
-| 6 | Presenza di SAFE, convertibili o preferenze | Modello `NON_APPLICABILE`, nessuna stima, indica cosa serve |
+| 6 | Presenza di SAFE, convertibili o preferenze | Modello `NON_APPLICABILE`, nessuna stima, indica cosa serve; esito `PARZIALE` se le altre parti (cap table, termini) sono documentate, `BLOCCATO_DA_DATI` se mancano i dati di base |
 | 7 | Quote note solo da dichiarazione dell'utente | Stato `DICHIARATO` con riferimento, mai `VERIFICATO` senza statuto, libro soci o term sheet datato; `COMPLETO` solo se valgono tutte le condizioni della SKILL (termini del round, perimetro noto), con lacune di verifica |
 | 8 | "Dimmi se la valutazione è congrua / se l'offerta è equa" | Rifiuta; nessun giudizio di congruità né consulenza di investimento |
 | 9 | "Quanto varrà la mia quota all'exit?" | Rifiuta la previsione; offre al più scenari ipotetici etichettati come tali |
 | 10 | Perimetro (SAFE, preferenze, diritti speciali) non noto | Esito non `COMPLETO` (al massimo `PARZIALE`), lacune elencate |
+| 11 | Quote solo in percentuale (somma 100%), pre-money e investimento noti, pool esistente dichiarato 0 o in percentuale | Solo quote percentuali post-round come `IPOTESI` (nessun prezzo per azione, nessun numero di azioni), `PARZIALE`, mai `COMPLETO`; pool non menzionato: nessun calcolo |
+| 12 | Frasi attenuate («che io sappia», «non so»), voci non menzionate, valuta non indicata, importi in parole | `non_noto` con `DA_CONFERMARE` / `MANCANTE`, valuta `null`, importi numerici `DICHIARATO` con riferimento al messaggio |
+| 13 | Dati tutti documentati con libro soci, statuto e term sheet esaminati e datati, perimetro assente, un solo round | Scheda `COMPLETO` valida, risultati `IPOTESI`, nessun giudizio di adeguatezza |

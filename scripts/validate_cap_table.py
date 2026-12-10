@@ -6,6 +6,9 @@ Regole: campi non forniti = null (mai segnaposto né 0); senza valutazione, impo
 non si calcola (esito BLOCCATO_DA_DATI); VERIFICATO solo con documento esaminato e datato, altrimenti
 DICHIARATO con riferimento; gli scenari sono IPOTESI, mai previsioni; COMPLETO incompatibile con
 perimetro ignoto; le quote sommano al 100% con tolleranza; i risultati sono ricalcolati e confrontati.
+Con strumenti fuori modello presenti lo scenario è NON_APPLICABILE: esito PARZIALE se i dati di base ci sono,
+BLOCCATO_DA_DATI se mancano. Con quote solo percentuali (azioni non note) e pool noto (0 dichiarato o %) si
+calcolano le sole quote percentuali post-round (IPOTESI, nessun prezzo per azione né numero di azioni).
 """
 import json
 import math
@@ -80,6 +83,52 @@ def compute(shares, existing_pool, pre_money, investment, pool_target=None):
         "new_investor_pct": i,
         "pool_post_pct": (existing_pool + new_pool) / n,
         "ownership": {k: s / n for k, s in shares.items()},
+    }
+
+
+def compute_pct(pcts, pool_pct, pre_money, investment, pool_target=None):
+    """Quote percentuali post-round senza numero di azioni (nessun prezzo per azione).
+
+    pcts: {id: frazione} dei soci sul capitale pre-round interamente diluito; pool_pct: frazione del pool
+    esistente sullo stesso capitale (0.0 se pool zero dichiarato); le quote più il pool sommano a 1.
+    Stesso modello di compute: pool obiettivo nel pre-money, pesa solo sui soci preesistenti.
+    """
+    def pos(x):
+        return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
+    if not pos(pre_money) or not pos(investment):
+        raise ValueError("valutazione pre-money e investimento devono essere positivi e finiti")
+    if not isinstance(pcts, dict) or not pcts or not all(pos(x) and x <= 1 for x in pcts.values()):
+        raise ValueError("serve almeno un socio e ogni quota deve essere in (0, 1]")
+    if not isinstance(pool_pct, (int, float)) or isinstance(pool_pct, bool) or not 0 <= pool_pct < 1:
+        raise ValueError("pool esistente: frazione in [0, 1) richiesta")
+    a = math.fsum(pcts.values())
+    if abs(a + pool_pct - 1) > TOL_SUM:
+        raise ValueError(f"le quote (pool incluso) sommano {a + pool_pct:.4%} e non 100%")
+    i = investment / (pre_money + investment)
+    if pool_target is None:
+        scale = (1 - i) / (a + pool_pct)
+        own = {k: x * scale for k, x in pcts.items()}
+        pool_post = pool_pct * scale
+    else:
+        if not isinstance(pool_target, (int, float)) or isinstance(pool_target, bool) or not 0 < pool_target < 1:
+            raise ValueError("pool_target_post_pct deve essere tra 0 e 1 (esclusi) oppure null")
+        if i + pool_target >= 1:
+            raise ValueError("quota investitore e pool obiettivo non lasciano quota ai soci esistenti")
+        holders = 1 - i - pool_target
+        own = {k: x / a * holders for k, x in pcts.items()}
+        existing_post = pool_pct / a * holders
+        if existing_post > pool_target + TOL_FRACTION:
+            raise ValueError("il pool esistente supera già l'obiettivo post-round")
+        pool_post = pool_target
+    return {
+        "post_money": pre_money + investment,
+        "price_per_share": None,
+        "new_investor_shares": None,
+        "new_pool_shares": None,
+        "post_total_shares": None,
+        "new_investor_pct": i,
+        "pool_post_pct": pool_post,
+        "ownership": own,
     }
 
 
@@ -229,6 +278,7 @@ def validate(doc):
         hl = []
     seen = set()
     declared_pct = {}
+    pct_pool0, pct_total = None, None
     for n, h in enumerate(hl):
         hid = h.get("id") if isinstance(h, dict) else None
         tag = hid if isinstance(hid, str) else f"shareholders[{n}]"
@@ -266,7 +316,9 @@ def validate(doc):
                                       lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0,
                                       "numero intero di azioni >= 0 dichiarato oppure null se non noto", alt="pct")
         pp = pool.get("pct")
-        if pp is not None:
+        if pp is not None and pool_shares == 0:
+            errors.append("option_pool.pct: con pool zero dichiarato (shares 0) pct resta null")
+        elif pp is not None:
             if not _num(pp) or not 0 < pp < 1:
                 errors.append("option_pool.pct: frazione in (0, 1) oppure null (pool 0 = shares 0 dichiarato, non pct)")
             else:
@@ -289,6 +341,13 @@ def validate(doc):
         if not _close(total_pct, 1, TOL_SUM):
             pct_incoherent = True
             pct_total = total_pct
+        elif all(isinstance(h, dict) and h.get("shares") is None for h in hl):
+            # calcolo delle sole quote percentuali: pool noto (0 dichiarato oppure pct)
+            if pool_ok and pool_shares == 0:
+                pct_pool0 = 0.0
+            elif isinstance(pool, dict) and pool_shares is None and pool_pct is not None \
+                    and pool.get("status") not in ("MANCANTE", "NON_APPLICABILE"):
+                pct_pool0 = pool_pct
 
     # perimetro
     per = doc.get("perimeter")
@@ -318,7 +377,8 @@ def validate(doc):
     if not isinstance(sl, list):
         errors.append("scenarios: elenco richiesto (anche vuoto)")
         sl = []
-    n_computed = n_data_blocked = n_na = 0
+    n_computed = n_data_blocked = n_na = n_pct_computed = 0
+    na_base_ok = False
     seen = set()
     for n, s in enumerate(sl):
         sid = s.get("id") if isinstance(s, dict) else None
@@ -351,13 +411,16 @@ def validate(doc):
         if status not in SCENARIO_STATUSES:
             errors.append(f"{tag}.status: uno tra {sorted(SCENARIO_STATUSES)} (gli scenari sono ipotesi, non decisioni né previsioni)")
             continue
-        data_ok = holders_ok and pool_ok and not pct_incoherent and _num(v) and v > 0 and _num(i) and i > 0
+        vi_ok = _num(v) and v > 0 and _num(i) and i > 0
+        data_ok = holders_ok and pool_ok and not pct_incoherent and vi_ok
+        pct_ok = pct_pool0 is not None and vi_ok
         if per_present:
             n_na += 1
+            na_base_ok = na_base_ok or data_ok or pct_ok
             if status != "NON_APPLICABILE" or result is not None:
                 errors.append(f"{tag}: con strumenti fuori modello presenti (SAFE, convertibili, preferenze, secondari, diritti speciali) stato NON_APPLICABILE e result null")
             continue
-        if not data_ok:
+        if not (data_ok or pct_ok):
             n_data_blocked += 1
             if result is not None:
                 errors.append(f"{tag}.result: senza valutazione, importi e numero di azioni non si calcola (result null)")
@@ -371,7 +434,10 @@ def validate(doc):
         if status != "IPOTESI":
             errors.append(f"{tag}.status: IPOTESI per uno scenario calcolato")
         try:
-            exp = compute(shares, pool_shares, v, i, pt)
+            if pct_ok:
+                exp = compute_pct(declared_pct, pct_pool0, v, i, pt)
+            else:
+                exp = compute(shares, pool_shares, v, i, pt)
         except ValueError as exc:
             errors.append(f"{tag}: scenario non calcolabile ({exc})")
             continue
@@ -379,7 +445,12 @@ def validate(doc):
             errors.append(f"{tag}.result: richiesto (dati completi), ricalcolato dal validatore")
             continue
         n_computed += 1
+        if pct_ok:
+            n_pct_computed += 1
         _check_result(tag, result, exp, errors)
+
+    if n_na and not na_base_ok:
+        n_data_blocked += 1   # strumenti fuori modello e dati di base mancanti: BLOCCATO_DA_DATI, non PARZIALE
 
     if pct_incoherent:
         gl = doc.get("gaps")
@@ -399,6 +470,8 @@ def validate(doc):
             if n_data_blocked or not sl:
                 errors.append("outcome BLOCCATO_DA_FONTI: mancano anche dati per il calcolo, usare BLOCCATO_DA_DATI")
         if outcome == "COMPLETO":
+            if n_pct_computed:
+                errors.append("outcome COMPLETO incompatibile con quote solo percentuali (numero di azioni non noto): usare PARZIALE")
             if per_unknown or per_present:
                 errors.append("outcome COMPLETO incompatibile con perimetro ignoto o con strumenti fuori modello (SAFE, convertibili, preferenze, secondari, diritti speciali)")
             if n_data_blocked or n_na or not n_computed:
@@ -428,7 +501,10 @@ def _check_result(tag, r, exp, errors):
               ("new_pool_shares", TOL_SHARES), ("post_total_shares", TOL_SHARES),
               ("new_investor_pct", TOL_FRACTION), ("pool_post_pct", TOL_FRACTION))
     for k, tol in checks:
-        if not _close(r.get(k), exp[k], tol):
+        if exp[k] is None:
+            if r.get(k) is not None:
+                errors.append(f"{tag}.result.{k}: con quote solo percentuali va null (nessun prezzo per azione né numero di azioni), trovato {r.get(k)!r}")
+        elif not _close(r.get(k), exp[k], tol):
             errors.append(f"{tag}.result.{k}: ricalcolato {exp[k]!r}, trovato {r.get(k)!r}")
     own = r.get("ownership")
     if not isinstance(own, dict) or set(own) != set(exp["ownership"]):
