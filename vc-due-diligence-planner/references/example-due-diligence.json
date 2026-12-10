@@ -1,0 +1,44 @@
+{
+  "context": {
+    "company": "Startup Demo S.r.l. (dato sintetico)",
+    "jurisdiction": "Italia",
+    "transaction_type": "round equity primario (dato sintetico)",
+    "stage": null,
+    "as_of": "2026-03-01"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Documenti esaminati solo per l'area legale; le altre aree hanno documenti ricevuti non esaminati o mancanti, e c'è un conflitto fra due fonti da chiarire",
+  "areas": [
+    {"area": "legale", "applicable": true, "reason": null},
+    {"area": "finanziaria", "applicable": true, "reason": null},
+    {"area": "tecnica", "applicable": true, "reason": null},
+    {"area": "commerciale", "applicable": true, "reason": null},
+    {"area": "team", "applicable": true, "reason": null}
+  ],
+  "documents": [
+    {"id": "DOC-01", "area": "legale", "title": "Statuto vigente", "source": "documento", "state": "esaminato", "ref": "statuto-vigente.pdf (sintetico)", "date": "2026-02-10", "examined": true, "status": "VERIFICATO", "reference": null, "priority": "alta", "priority_status": "PROPOSTA"},
+    {"id": "DOC-02", "area": "legale", "title": "Visura camerale", "source": "documento", "state": "esaminato", "ref": "visura-camerale.pdf (sintetico)", "date": "2026-02-25", "examined": true, "status": "VERIFICATO", "reference": null, "priority": "alta", "priority_status": "PROPOSTA"},
+    {"id": "DOC-03", "area": "legale", "title": "Contratto con il cliente principale", "source": "documento", "state": "esaminato", "ref": "contratto-cliente-principale.pdf (sintetico)", "date": "2026-01-15", "examined": true, "status": "VERIFICATO", "reference": null, "priority": "media", "priority_status": "PROPOSTA"},
+    {"id": "DOC-04", "area": "finanziaria", "title": "Bilancio dell'ultimo esercizio", "source": "documento", "state": "ricevuto", "ref": "bilancio-ultimo-esercizio.pdf (sintetico)", "date": null, "examined": false, "status": "DA_CONFERMARE", "reference": null, "priority": "alta", "priority_status": "PROPOSTA"},
+    {"id": "DOC-05", "area": "finanziaria", "title": "Piano di cassa a 12 mesi", "source": "dichiarazione", "state": "mancante", "ref": null, "date": null, "examined": false, "status": "DICHIARATO", "reference": "Messaggio dell'utente del 2026-02-28: esiste ma non è stato fornito", "priority": "media", "priority_status": "PROPOSTA"},
+    {"id": "DOC-06", "area": "tecnica", "title": "Documentazione sulla titolarità del software", "source": "documento", "state": "mancante", "ref": null, "date": null, "examined": false, "status": "MANCANTE", "reference": null, "priority": "alta", "priority_status": "PROPOSTA"},
+    {"id": "DOC-07", "area": "commerciale", "title": "Elenco clienti e contratti attivi", "source": "documento", "state": "mancante", "ref": null, "date": null, "examined": false, "status": "MANCANTE", "reference": null, "priority": null, "priority_status": null},
+    {"id": "DOC-08", "area": "team", "title": "Contratti dei fondatori", "source": "documento", "state": "ricevuto", "ref": "contratti-fondatori.pdf (sintetico)", "date": null, "examined": false, "status": "DA_CONFERMARE", "reference": null, "priority": "media", "priority_status": "PROPOSTA"},
+    {"id": "DOC-09", "area": "team", "title": "Piano di incentivazione azionaria", "source": "documento", "state": null, "ref": null, "date": null, "examined": false, "status": "NON_APPLICABILE", "reference": null, "reason": "L'utente dichiara che non esiste alcun piano (messaggio del 2026-02-28)", "priority": null, "priority_status": null}
+  ],
+  "red_flags": [
+    {"id": "RF-01", "area": "legale", "description": "Il contratto con il cliente principale contiene una clausola di cambio di controllo (dato sintetico)", "document_ids": ["DOC-03"], "status": "VERIFICATO", "priority": "alta", "priority_status": "PROPOSTA"}
+  ],
+  "conflicts": [
+    {"id": "CF-01", "area": "legale", "topic": "Sede legale indicata in modo diverso in statuto e visura (dato sintetico)", "document_ids": ["DOC-01", "DOC-02"], "value": null, "status": "CONFLITTO_FONTI"}
+  ],
+  "unsupported_notes": [
+    {"id": "NOTA-01", "text": "L'utente segnala una possibile controversia con un ex fornitore", "status": "DICHIARATO", "reference": "Messaggio dell'utente del 2026-02-28; nessun documento fornito"}
+  ],
+  "gaps": [
+    "Esaminare bilancio (DOC-04) e contratti dei fondatori (DOC-08)",
+    "Ottenere piano di cassa (DOC-05), titolarità del software (DOC-06) ed elenco clienti (DOC-07)",
+    "Chiarire con i documenti ufficiali la sede legale (CF-01)"
+  ],
+  "pending_decisions": ["Confermare o modificare le priorità proposte", "Decidere se richiedere un parere a un professionista sulla clausola di cambio di controllo (RF-01)"]
+}
