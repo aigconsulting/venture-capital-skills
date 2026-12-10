@@ -1,0 +1,169 @@
+{
+  "context": {
+    "company": "Startup Demo S.r.l. (dato sintetico)",
+    "currency": "EUR",
+    "as_of": "2026-03-01"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Scenari SCN-01 e SCN-02 calcolati come ipotesi; SCN-03 senza importo di investimento; perimetro in parte non noto (convertibili, diritti speciali)",
+  "documents": [
+    {
+      "id": "DOC-01",
+      "ref": "Libro soci sintetico (esempio)",
+      "kind": "libro_soci",
+      "date": "2026-02-15",
+      "examined": true
+    },
+    {
+      "id": "DOC-02",
+      "ref": "Email del fondatore con quota del business angel e pool (sintetico)",
+      "kind": "dichiarazione",
+      "date": null,
+      "examined": false
+    }
+  ],
+  "shareholders": [
+    {
+      "id": "SH-01",
+      "name": "Fondatore A (dato sintetico)",
+      "shares": 5000000,
+      "pct": null,
+      "status": "VERIFICATO",
+      "document_ids": [
+        "DOC-01"
+      ],
+      "reference": null
+    },
+    {
+      "id": "SH-02",
+      "name": "Fondatore B (dato sintetico)",
+      "shares": 3000000,
+      "pct": null,
+      "status": "VERIFICATO",
+      "document_ids": [
+        "DOC-01"
+      ],
+      "reference": null
+    },
+    {
+      "id": "SH-03",
+      "name": "Business angel (dato sintetico)",
+      "shares": 1000000,
+      "pct": null,
+      "status": "DICHIARATO",
+      "document_ids": [
+        "DOC-02"
+      ],
+      "reference": "Dichiarazione del fondatore A, email non datata"
+    }
+  ],
+  "option_pool": {
+    "shares": 500000,
+    "status": "DICHIARATO",
+    "document_ids": [
+      "DOC-02"
+    ],
+    "reference": "Dichiarazione del fondatore A, email non datata"
+  },
+  "perimeter": {
+    "safe": {
+      "value": "assenti",
+      "status": "VERIFICATO",
+      "document_ids": [
+        "DOC-01"
+      ],
+      "reference": null
+    },
+    "convertibili": {
+      "value": "non_noto",
+      "status": "MANCANTE",
+      "document_ids": null,
+      "reference": null
+    },
+    "preferenze": {
+      "value": "assenti",
+      "status": "DICHIARATO",
+      "document_ids": [
+        "DOC-02"
+      ],
+      "reference": "Dichiarazione del fondatore A"
+    },
+    "secondari": {
+      "value": "assenti",
+      "status": "DICHIARATO",
+      "document_ids": [
+        "DOC-02"
+      ],
+      "reference": "Dichiarazione del fondatore A"
+    },
+    "diritti_speciali": {
+      "value": "non_noto",
+      "status": "DA_CONFERMARE",
+      "document_ids": null,
+      "reference": null
+    }
+  },
+  "scenarios": [
+    {
+      "id": "SCN-01",
+      "label": "Round base senza top-up del pool (ipotesi)",
+      "pre_money": 9000000,
+      "investment": 3000000,
+      "pool_target_post_pct": null,
+      "status": "IPOTESI",
+      "result": {
+        "post_money": 12000000,
+        "price_per_share": 0.947368,
+        "new_investor_shares": 3166666.67,
+        "new_pool_shares": 0.0,
+        "post_total_shares": 12666666.67,
+        "new_investor_pct": 0.25,
+        "pool_post_pct": 0.039474,
+        "ownership": {
+          "SH-01": 0.394737,
+          "SH-02": 0.236842,
+          "SH-03": 0.078947
+        }
+      }
+    },
+    {
+      "id": "SCN-02",
+      "label": "Stesso round con pool al 10% post-round nel pre-money (ipotesi)",
+      "pre_money": 9000000,
+      "investment": 3000000,
+      "pool_target_post_pct": 0.1,
+      "status": "IPOTESI",
+      "result": {
+        "post_money": 12000000,
+        "price_per_share": 0.866667,
+        "new_investor_shares": 3461538.46,
+        "new_pool_shares": 884615.38,
+        "post_total_shares": 13846153.85,
+        "new_investor_pct": 0.25,
+        "pool_post_pct": 0.1,
+        "ownership": {
+          "SH-01": 0.361111,
+          "SH-02": 0.216667,
+          "SH-03": 0.072222
+        }
+      }
+    },
+    {
+      "id": "SCN-03",
+      "label": "Round con importo ancora da definire",
+      "pre_money": 9000000,
+      "investment": null,
+      "pool_target_post_pct": null,
+      "status": "MANCANTE",
+      "result": null
+    }
+  ],
+  "gaps": [
+    "Verificare con visura e statuto aggiornati le quote di SH-03 e del pool",
+    "Chiarire se esistono convertibili o diritti speciali",
+    "Acquisire il term sheet per importi e valutazione"
+  ],
+  "pending_decisions": [
+    "L'impresa decide se negoziare il pool nel pre-money (decisione non presa)"
+  ]
+}
