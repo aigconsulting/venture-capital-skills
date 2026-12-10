@@ -110,6 +110,13 @@
       "pre_money": 9000000,
       "investment": 3000000,
       "pool_target_post_pct": null,
+      "terms": {
+        "status": "DICHIARATO",
+        "document_ids": [
+          "DOC-02"
+        ],
+        "reference": "Dichiarazione del fondatore A: pre-money 9 mln, investimento 3 mln, email non datata"
+      },
       "status": "IPOTESI",
       "result": {
         "post_money": 12000000,
@@ -132,6 +139,13 @@
       "pre_money": 9000000,
       "investment": 3000000,
       "pool_target_post_pct": 0.1,
+      "terms": {
+        "status": "DICHIARATO",
+        "document_ids": [
+          "DOC-02"
+        ],
+        "reference": "Dichiarazione del fondatore A: pre-money 9 mln, investimento 3 mln, email non datata"
+      },
       "status": "IPOTESI",
       "result": {
         "post_money": 12000000,
