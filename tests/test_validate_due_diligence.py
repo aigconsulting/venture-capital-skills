@@ -22,7 +22,7 @@ def complete():
     a["conflicts"] = []
     a["documents"] = [x for x in a["documents"] if x["id"] in ("DOC-01", "DOC-02", "DOC-03", "DOC-09")]
     a["unsupported_notes"] = []
-    base = {"source": "documento", "state": "esaminato", "date": "2026-02-01", "examined": True, "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
+    base = {"source": "documento", "state": "esaminato", "date": "2026-02-01", "origin": "citato_dall_utente", "examined": True, "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
     for i, (area, title) in enumerate([("finanziaria", "Bilancio"), ("tecnica", "Titolarità software"), ("commerciale", "Contratti clienti"), ("team", "Contratti fondatori")], start=10):
         a["documents"].append(dict(base, id=f"DOC-{i}", area=area, title=title, ref=f"{title}.pdf (sintetico)"))
     d(a, "DOC-09")["area"] = "team"
@@ -62,6 +62,9 @@ class ValidateDueDiligence(unittest.TestCase):
         a["areas"][2]["reason"] = "Attività senza componente tecnologica, dichiarata dall'utente il 2026-02-28"
         self.bad(a, "area non applicabile, nessun documento")
         a["documents"] = [x for x in a["documents"] if x["area"] != "tecnica"]
+        self.bad(a, "DOC-06")  # le lacune citano ancora un documento tolto
+        a["gaps"] = ["Esaminare bilancio (DOC-04) e contratti dei fondatori (DOC-08)"]
+        a["pending_decisions"] = ["Confermare le priorità proposte"]
         self.assertEqual(validate(a), [])
 
     # stati dei documenti
@@ -177,6 +180,8 @@ class ValidateDueDiligence(unittest.TestCase):
 
     def test_blocked_outcomes(self):
         a = sample(); a["context"]["company"] = None; a["areas"] = []; a["documents"] = []; a["red_flags"] = []; a["conflicts"] = []
+        a["gaps"] = ["Indicare società e tipo di operazione"]; a["pending_decisions"] = []; a["unsupported_notes"] = []
+        a["outcome_reason"] = "Società ignota"
         a["outcome"] = "BLOCCATO_DA_DATI"
         self.assertEqual(validate(a), [])
         a["outcome"] = "PARZIALE"
@@ -189,7 +194,58 @@ class ValidateDueDiligence(unittest.TestCase):
             if x["state"] == "esaminato":
                 x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None)
         a["red_flags"] = []; a["conflicts"] = []
+        a["gaps"] = ["Esaminare i documenti ricevuti"]; a["pending_decisions"] = []; a["outcome_reason"] = "Nessun documento esaminato"
         self.assertEqual(validate(a), [])
+
+    # correzioni dopo la prova con agente
+    def test_areas_empty_only_when_blocked_for_missing_data(self):
+        a = sample(); a["areas"] = []
+        self.bad(a, "vuoto solo con BLOCCATO_DA_DATI")
+        a = sample(); a["context"]["company"] = None; a["areas"] = []; a["documents"] = []; a["red_flags"] = []; a["conflicts"] = []
+        a["gaps"] = ["Indicare società e tipo di operazione"]; a["pending_decisions"] = []; a["unsupported_notes"] = []
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+
+    def test_proposed_document_is_only_to_request(self):
+        a = sample(); d(a, "DOC-06")["origin"] = None
+        self.bad(a, "origin")
+        a = sample(); d(a, "DOC-06")["origin"] = "inventato"
+        self.bad(a, "origin")
+        a = sample()
+        self.assertEqual(d(a, "DOC-06")["origin"], "proposto_dalla_skill")
+        for kw in (dict(state="ricevuto", ref="x.pdf", status="DA_CONFERMARE"),
+                   dict(status="DICHIARATO", reference="msg 2026-02-28")):
+            a = sample(); d(a, "DOC-06").update(kw)
+            self.bad(a, "non citato dall'utente")
+        a = sample(); d(a, "DOC-06").update(state="esaminato", ref="x.pdf", date="2026-02-01", examined=True, status="VERIFICATO")
+        self.bad(a, "non citato dall'utente")
+
+    def test_declared_figures_have_structured_place(self):
+        a = sample()
+        self.assertEqual(validate(a), [])  # l'esempio ha cifre con valuta e periodo null
+        a = sample(); a["unsupported_notes"][1]["figures"][0]["amount"] = "1,2 milioni"
+        self.bad(a, "amount")
+        a = sample(); a["unsupported_notes"][1]["figures"][0]["currency"] = "n.d."
+        self.bad(a, "segnaposto")
+        a = sample(); a["unsupported_notes"][1]["figures"][0]["currency"] = "EUR"
+        a["unsupported_notes"][1]["figures"][0]["period"] = "esercizio 2025"
+        self.assertEqual(validate(a), [])
+        a = sample(); a["unsupported_notes"][1]["figures"] = [{"what": "ricavi"}]
+        self.bad(a, "what e source")
+        a = sample(); a["unsupported_notes"][1]["status"] = "VERIFICATO"
+        self.bad(a, "non è una red flag")
+
+    def test_cited_ids_must_exist(self):
+        a = sample(); a["gaps"].append("Ottenere i documenti DOC-01..DOC-12")
+        self.bad(a, "DOC-12")
+        a = sample(); a["pending_decisions"].append("Verificare RF-07")
+        self.bad(a, "RF-07")
+
+    def test_descriptive_free_text_allowed_placeholder_only_if_whole_value(self):
+        a = sample(); a["outcome_reason"] = "Stadio non indicato dall'utente; documenti esaminati solo per l'area legale"
+        self.assertEqual(validate(a), [])
+        a["outcome_reason"] = "n.d."
+        self.bad(a, "segnaposto")
 
     # niente giudizi
     def test_no_investability_judgement(self):
