@@ -1,0 +1,44 @@
+{
+  "context": {
+    "company": "Startup Demo S.r.l. (dato sintetico)",
+    "sector": "agrifood tech",
+    "geography": "Italia",
+    "stage": "seed",
+    "capital_sought": {"amount": 1000000, "currency": "EUR"},
+    "as_of": "2026-03-01"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Un solo investitore ha il mandato verificato da fonte esaminata; gli altri sono da verificare",
+  "investors": [
+    {
+      "id": "INV-01",
+      "name": "Fondo Demo Uno (dato sintetico)",
+      "type": "fondo_vc",
+      "mandate": {"sectors": ["agrifood tech"], "geographies": ["Italia", "Europa"], "stages": ["seed", "pre-seed"], "ticket_min": 500000, "ticket_max": 2000000, "currency": "EUR"},
+      "sources": [
+        {"ref": "https://example.org/fondo-demo-uno/strategia (sintetico)", "kind": "sito", "date": "2026-02-20", "examined": true}
+      ],
+      "fit": {"sector": "si", "geography": "si", "stage": "si", "ticket": "si"},
+      "fit_overall": "compatibile",
+      "portfolio": null,
+      "application_channel": {"url": "https://example.org/fondo-demo-uno/candidature"},
+      "status": "VERIFICATO",
+      "gaps": []
+    },
+    {
+      "id": "INV-02",
+      "name": "Fondo Demo Due (dato sintetico)",
+      "type": "fondo_di_fondi",
+      "mandate": null,
+      "sources": [
+        {"ref": "Segnalazione dell'utente", "kind": "dichiarazione", "date": null, "examined": false}
+      ],
+      "fit": {"sector": "non_noto", "geography": "non_noto", "stage": "non_noto", "ticket": "non_noto"},
+      "fit_overall": "non_noto",
+      "portfolio": null,
+      "application_channel": null,
+      "status": "DICHIARATO",
+      "gaps": ["Pagina ufficiale con tesi e ticket", "Verificare se investe direttamente o solo in fondi"]
+    }
+  ]
+}
