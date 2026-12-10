@@ -131,7 +131,7 @@ def validate(doc):
             errors.append(f"{tag}.type: uno tra {sorted(TYPES)}")
         status = v.get("status")
         if status not in STATUSES:
-            errors.append(f"{tag}.status: fuori dal vocabolario comune")
+            errors.append(f"{tag}.status: fuori dal vocabolario comune (ammessi {sorted(STATUSES)}; PARZIALE e COMPLETO sono esiti della scheda, non stati)")
 
         sources = v.get("sources")
         examined = []
@@ -202,6 +202,8 @@ def validate(doc):
 
         if status == "VERIFICATO" and not examined:
             errors.append(f"{tag}: VERIFICATO richiede una fonte esaminata e datata")
+        if status == "VERIFICATO" and not mandate_known:
+            errors.append(f"{tag}: VERIFICATO richiede il mandato noto da fonte esaminata (altrimenti DICHIARATO o DA_CONFERMARE)")
         if status != "VERIFICATO":
             gaps = v.get("gaps")
             if not isinstance(gaps, list) or not gaps or not all(_text(g) for g in gaps):

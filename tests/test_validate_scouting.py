@@ -81,6 +81,16 @@ class ValidateScouting(unittest.TestCase):
         a = sample(); inv(a, "INV-01")["sources"][0]["examined"] = False
         self.bad(a, "VERIFICATO richiede")
 
+    def test_verified_needs_known_mandate(self):
+        a = sample(); i = inv(a, "INV-02"); i["status"] = "VERIFICATO"; i["gaps"] = []
+        i["sources"][0].update({"kind": "sito", "date": "2026-02-01", "examined": True})
+        self.bad(a, "VERIFICATO richiede il mandato noto")
+
+    def test_outcome_word_is_not_a_status(self):
+        a = sample(); inv(a, "INV-02")["status"] = "PARZIALE"
+        errs = validate(a)
+        self.assertTrue(any("sono esiti della scheda" in e and "CONFLITTO_FONTI" in e for e in errs), errs)
+
     def test_unverified_needs_gaps(self):
         a = sample(); inv(a, "INV-02")["gaps"] = []
         self.bad(a, "lacune")
