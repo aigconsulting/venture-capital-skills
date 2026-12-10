@@ -6,7 +6,8 @@ Regole: campi non forniti null (mai segnaposto); cinque aree sempre presenti; st
 ricevuto/esaminato/mancante coerente con examined, data e stato del vocabolario; VERIFICATO solo con documento
 esaminato e datato (una dichiarazione in chat è al massimo DICHIARATO con riferimento); red flag solo se
 supportata da almeno un documento esaminato; CONFLITTO_FONTI solo con due documenti esaminati distinti e value null;
-priorità solo PROPOSTA (o DECISIONE_APPROVATA con riferimento); COMPLETO incompatibile con soggetto o perimetro
+priorità solo PROPOSTA (o DECISIONE_APPROVATA con riferimento); documento non citato dall'utente
+(origin proposto_dalla_skill) solo mancante/MANCANTE; aree vuote solo con BLOCCATO_DA_DATI; id citati nei testi esistenti; COMPLETO incompatibile con soggetto o perimetro
 ignoto, documenti non esaminati o mancanti, conflitti aperti; nessun giudizio di investibilità, punteggio o garanzia.
 """
 import json
@@ -25,6 +26,8 @@ DOC_STATES = {"ricevuto", "esaminato", "mancante"}
 SOURCES = {"documento", "dichiarazione"}
 PRIORITIES = {"alta", "media", "bassa"}
 NOTE_STATUSES = {"DICHIARATO", "IPOTESI", "DA_CONFERMARE"}
+ORIGINS = {"citato_dall_utente", "proposto_dalla_skill"}
+ID_REF_RE = re.compile(r"\b(?:DOC|RF|CF|NOTA)-\d{2,}\b")
 FORBIDDEN_KEYS = {
     "investibilita", "investability", "investibile", "score", "punteggio", "rating", "ranking",
     "giudizio", "verdict", "go_no_go", "raccomandazione", "recommendation", "investment_decision",
@@ -137,6 +140,8 @@ def validate(doc):
             errors.append(f"areas.{name}.reason: motivo richiesto per un'area non applicabile")
         if a["applicable"] is True and a.get("reason") is not None:
             errors.append(f"areas.{name}.reason: null per un'area applicabile")
+    if not al and outcome != "BLOCCATO_DA_DATI":
+        errors.append("areas: le cinque aree sono sempre registrate; l'elenco può essere vuoto solo con BLOCCATO_DA_DATI (società o operazione ignote)")
     if al and set(applicable) != set(AREAS):
         errors.append(f"areas: tutte e cinque le aree richieste (mancano {sorted(set(AREAS) - set(applicable))})")
 
@@ -177,6 +182,10 @@ def validate(doc):
         if not _text_or_null(d.get("ref")) or not _text_or_null(d.get("reference")):
             errors.append(f"{tag}: ref e reference testo oppure null")
         _priority(tag, d, errors)
+        if d.get("origin") not in ORIGINS:
+            errors.append(f"{tag}.origin: uno tra {sorted(ORIGINS)} (citato dall'utente oppure documento proposto da richiedere)")
+        elif d["origin"] == "proposto_dalla_skill" and (status not in ("MANCANTE", "NON_APPLICABILE") or state not in ("mancante", None) or d.get("examined") is not False):
+            errors.append(f"{tag}: un documento non citato dall'utente (proposto_dalla_skill) è solo da richiedere: state mancante, status MANCANTE, mai ricevuto, esaminato o dichiarato")
 
         if status == "NON_APPLICABILE":
             if state is not None or d.get("examined") is True or not _text(d.get("reason")):
@@ -283,9 +292,31 @@ def validate(doc):
             errors.append(f"{tag}.status: uno tra {sorted(NOTE_STATUSES)} (non è una red flag senza documento esaminato)")
         if not _text(x.get("reference")):
             errors.append(f"{tag}.reference: riferimento richiesto (messaggio e data)")
+        figs = x.get("figures")
+        if figs is not None:
+            if not isinstance(figs, list) or not figs:
+                errors.append(f"{tag}.figures: elenco non vuoto oppure assente")
+                figs = []
+            for k, f in enumerate(figs):
+                if not isinstance(f, dict) or not _text(f.get("what")) or not _text(f.get("source")):
+                    errors.append(f"{tag}.figures[{k}]: oggetto con what e source (documento citato) testuali")
+                    continue
+                amt = f.get("amount")
+                if amt is not None and (isinstance(amt, bool) or not isinstance(amt, (int, float)) or not math.isfinite(amt)):
+                    errors.append(f"{tag}.figures[{k}].amount: numero finito oppure null (mai testo né segnaposto)")
+                if not _text_or_null(f.get("currency")) or not _text_or_null(f.get("period")):
+                    errors.append(f"{tag}.figures[{k}]: currency e period testo oppure null se non dichiarati (non si deducono)")
 
     if not isinstance(doc.get("pending_decisions"), list):
         errors.append("pending_decisions: elenco richiesto (anche vuoto)")
+
+    # id citati nei testi liberi: devono esistere
+    known = set(docs) | {r.get("id") for r in rl if isinstance(r, dict)} | {c.get("id") for c in cl if isinstance(c, dict)} | {x.get("id") for x in nl if isinstance(x, dict)}
+    texts = [doc.get("outcome_reason")] + (doc.get("gaps") if isinstance(doc.get("gaps"), list) else []) + (doc.get("pending_decisions") if isinstance(doc.get("pending_decisions"), list) else [])
+    for t in texts:
+        for ref_id in ID_REF_RE.findall(t if isinstance(t, str) else ""):
+            if ref_id not in known:
+                errors.append(f"{ref_id}: citato in outcome_reason, gaps o pending_decisions ma non presente nella scheda")
 
     # coerenza esito
     n_exam = sum(1 for d in docs.values() if d.get("state") == "esaminato")

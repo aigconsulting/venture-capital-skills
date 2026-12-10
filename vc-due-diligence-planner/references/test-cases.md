@@ -1,6 +1,6 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: scenari definiti, non ancora eseguiti con un agente isolato.** Dati sintetici.
+**Stato: primi 8 scenari nuovi eseguiti una volta con agente isolato, vedi [eval-results.md](eval-results.md); i 10 casi di questa tabella restano non eseguiti.** Dati sintetici.
 
 | # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|
