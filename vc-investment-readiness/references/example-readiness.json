@@ -1,0 +1,52 @@
+{
+  "context": {
+    "company": "Startup Demo S.r.l. (dato sintetico)",
+    "jurisdiction": "Italia",
+    "stage": "seed (dichiarato dall'utente)",
+    "objective": "round seed (dato sintetico)",
+    "mandate": {
+      "text": "Mandato di un fondo target: stadio seed, settore software (dato sintetico)",
+      "status": "DICHIARATO",
+      "reference": "Messaggio dell'utente del 2026-02-28; la tesi del fondo non è stata esaminata",
+      "evidence_ids": []
+    },
+    "as_of": "2026-03-01"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Esaminata solo la documentazione sulla titolarità del marchio; ricavi e cassa sono dichiarati o in conflitto, il resto è da richiedere",
+  "areas": [
+    {"area": "business_model", "applicable": true, "reason": null},
+    {"area": "traction", "applicable": true, "reason": null},
+    {"area": "metriche", "applicable": true, "reason": null},
+    {"area": "governance", "applicable": true, "reason": null},
+    {"area": "proprieta_intellettuale", "applicable": true, "reason": null},
+    {"area": "fabbisogno", "applicable": true, "reason": null},
+    {"area": "runway", "applicable": true, "reason": null}
+  ],
+  "evidence": [
+    {"id": "EV-01", "area": "proprieta_intellettuale", "title": "Certificato di registrazione del marchio", "source": "documento", "origin": "citato_dall_utente", "state": "esaminato", "ref": "certificato-marchio.pdf (sintetico)", "date": "2025-11", "examined": true, "status": "VERIFICATO", "reference": null, "priority": "media", "priority_status": "PROPOSTA"},
+    {"id": "EV-02", "area": "metriche", "title": "Report dei ricavi dell'ultimo esercizio", "source": "documento", "origin": "citato_dall_utente", "state": "esaminato", "ref": "report-ricavi.pdf (sintetico)", "date": "2026-01-20", "examined": true, "status": "VERIFICATO", "reference": null, "priority": "alta", "priority_status": "PROPOSTA"},
+    {"id": "EV-03", "area": "metriche", "title": "Sintesi finanziaria per gli investitori", "source": "documento", "origin": "citato_dall_utente", "state": "esaminato", "ref": "sintesi-finanziaria.pdf (sintetico)", "date": "2026-02-10", "examined": true, "status": "VERIFICATO", "reference": null, "priority": "alta", "priority_status": "PROPOSTA"},
+    {"id": "EV-04", "area": "runway", "title": "Estratto conto bancario più recente", "source": "documento", "origin": "citato_dall_utente", "state": "ricevuto", "ref": "estratto-conto.pdf (sintetico), ricevuto e letto secondo l'utente il 2026-02-28; contenuto non esaminato", "date": null, "examined": false, "status": "DA_CONFERMARE", "reference": null, "priority": "alta", "priority_status": "PROPOSTA"},
+    {"id": "EV-05", "area": "governance", "title": "Libro soci aggiornato", "source": "dichiarazione", "origin": "citato_dall_utente", "state": "mancante", "ref": null, "date": null, "examined": false, "status": "DICHIARATO", "reference": "Messaggio dell'utente del 2026-02-28: esiste ma non è stato fornito", "priority": "media", "priority_status": "PROPOSTA"},
+    {"id": "EV-06", "area": "fabbisogno", "title": "Piano di utilizzo dei fondi", "source": "documento", "origin": "proposto_dalla_skill", "state": "mancante", "ref": null, "date": null, "examined": false, "status": "MANCANTE", "reference": null, "priority": "media", "priority_status": "PROPOSTA"},
+    {"id": "EV-07", "area": "business_model", "title": "Contratti tipo con i clienti", "source": "documento", "origin": "proposto_dalla_skill", "state": "mancante", "ref": null, "date": null, "examined": false, "status": "MANCANTE", "reference": null, "priority": null, "priority_status": null}
+  ],
+  "metrics": [
+    {"id": "MET-01", "area": "metriche", "name": "Ricavi dell'ultimo esercizio", "origin": "citato_dall_utente", "value": null, "unit": null, "period_start": null, "period_end": null, "status": "CONFLITTO_FONTI", "evidence_ids": ["EV-02", "EV-03"], "assumption_ids": [], "reference": null, "reason": null, "note": "Il report dei ricavi e la sintesi finanziaria riportano valori diversi; non si sceglie una versione"},
+    {"id": "MET-02", "area": "traction", "name": "Clienti paganti attivi", "origin": "citato_dall_utente", "value": 12, "unit": "clienti", "period_start": null, "period_end": "2026-02", "status": "DICHIARATO", "evidence_ids": [], "assumption_ids": [], "reference": "Messaggio dell'utente del 2026-02-28; nessun documento fornito", "reason": null, "note": null},
+    {"id": "MET-03", "area": "fabbisogno", "name": "Importo che si intende raccogliere", "origin": "citato_dall_utente", "value": null, "unit": null, "period_start": null, "period_end": null, "status": "MANCANTE", "evidence_ids": [], "assumption_ids": [], "reference": null, "reason": null, "note": "L'utente non ha indicato l'importo"},
+    {"id": "MET-04", "area": "runway", "name": "Mesi di autonomia finanziaria", "origin": "citato_dall_utente", "value": 9, "unit": "mesi", "period_start": null, "period_end": null, "status": "IPOTESI", "evidence_ids": ["EV-04"], "assumption_ids": ["IPO-01"], "reference": null, "reason": null, "note": "Stima dell'utente basata su un'ipotesi di spesa mensile costante"},
+    {"id": "MET-05", "area": "runway", "name": "Spesa mensile netta", "origin": "proposto_dalla_skill", "value": null, "unit": null, "period_start": null, "period_end": null, "status": "MANCANTE", "evidence_ids": [], "assumption_ids": [], "reference": null, "reason": null, "note": null}
+  ],
+  "assumptions": [
+    {"id": "IPO-01", "text": "Spesa mensile netta costante nei prossimi mesi, come indicato dall'utente", "status": "IPOTESI", "reference": "Messaggio dell'utente del 2026-02-28"}
+  ],
+  "gaps": [
+    "Esaminare l'estratto conto (EV-04) con data e saldo",
+    "Ottenere il libro soci (EV-05) e il piano di utilizzo dei fondi (EV-06)",
+    "Chiarire con i documenti ufficiali quale valore dei ricavi sia corretto (MET-01)",
+    "Verificare la tesi di investimento del fondo target su una fonte pubblica o su documenti del fondo (sito del gestore, regolamento del fondo)"
+  ],
+  "pending_decisions": ["Confermare o modificare le priorità proposte", "Decidere quali evidenze l'impresa è disposta a condividere e con quali cautele di riservatezza"]
+}

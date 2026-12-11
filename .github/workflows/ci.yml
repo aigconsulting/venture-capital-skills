@@ -19,6 +19,8 @@ jobs:
         run: python3 scripts/validate_cap_table.py vc-cap-table-simulator/references/example-cap-table-solo-percentuali.json
       - name: Validazione del piano di due diligence di esempio
         run: python3 scripts/validate_due_diligence.py vc-due-diligence-planner/references/example-due-diligence.json
+      - name: Validazione della scheda di investment readiness di esempio
+        run: python3 scripts/validate_readiness.py vc-investment-readiness/references/example-readiness.json
       - name: Vocabolario di stati (skills-core, commit fissato)
         uses: actions/checkout@v4
         with:
