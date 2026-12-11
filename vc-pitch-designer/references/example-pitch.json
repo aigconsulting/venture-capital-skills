@@ -1,0 +1,597 @@
+{
+ "context": {
+  "company": "Startup Demo S.r.l. (dato sintetico)",
+  "stage": "seed (dichiarato dall'utente)",
+  "audience": "investitori early stage nel software (dichiarato dall'utente)",
+  "objective": null,
+  "duration_minutes": 10,
+  "as_of": "2026-03-01"
+ },
+ "outcome": "PARZIALE",
+ "outcome_reason": "Struttura completa ma con dati mancanti (fabbisogno, SOM, uso dei fondi residuo), un conflitto fra fonti sui ricavi, un TAM senza metodo e un deck precedente ricevuto non esaminato",
+ "sections": [
+  {
+   "section": "problema",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "soluzione",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "mercato",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "concorrenza",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "modello",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "traction",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "team",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "proiezioni",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "fabbisogno",
+   "applicable": true,
+   "reason": null
+  },
+  {
+   "section": "uso_fondi",
+   "applicable": true,
+   "reason": null
+  }
+ ],
+ "evidence": [
+  {
+   "id": "EV-01",
+   "title": "Report dei ricavi dell'ultimo esercizio",
+   "source": "documento",
+   "origin": "citato_dall_utente",
+   "state": "esaminato",
+   "ref": "report-ricavi.pdf (sintetico)",
+   "date": "2026-01-20",
+   "examined": true,
+   "status": "VERIFICATO",
+   "reference": null
+  },
+  {
+   "id": "EV-02",
+   "title": "Sintesi finanziaria per gli investitori",
+   "source": "documento",
+   "origin": "citato_dall_utente",
+   "state": "esaminato",
+   "ref": "sintesi-finanziaria.pdf (sintetico)",
+   "date": "2026-02-10",
+   "examined": true,
+   "status": "VERIFICATO",
+   "reference": null
+  },
+  {
+   "id": "EV-03",
+   "title": "Visura camerale",
+   "source": "documento",
+   "origin": "citato_dall_utente",
+   "state": "esaminato",
+   "ref": "visura-camerale.pdf (sintetico)",
+   "date": "2026-02-25",
+   "examined": true,
+   "status": "VERIFICATO",
+   "reference": null
+  },
+  {
+   "id": "EV-04",
+   "title": "Deck della presentazione precedente",
+   "source": "documento",
+   "origin": "citato_dall_utente",
+   "state": "ricevuto",
+   "ref": "deck-precedente.pdf (sintetico), ricevuto e letto secondo l'utente il 2026-02-28; contenuto non esaminato",
+   "date": null,
+   "examined": false,
+   "status": "DA_CONFERMARE",
+   "reference": null
+  },
+  {
+   "id": "EV-05",
+   "title": "Piano finanziario a tre anni",
+   "source": "dichiarazione",
+   "origin": "citato_dall_utente",
+   "state": "mancante",
+   "ref": null,
+   "date": null,
+   "examined": false,
+   "status": "DICHIARATO",
+   "reference": "Messaggio dell'utente del 2026-02-28: esiste ma non è stato fornito"
+  },
+  {
+   "id": "EV-06",
+   "title": "Referenze scritte dei clienti per le testimonianze",
+   "source": "documento",
+   "origin": "proposto_dalla_skill",
+   "state": "mancante",
+   "ref": null,
+   "date": null,
+   "examined": false,
+   "status": "MANCANTE",
+   "reference": null
+  }
+ ],
+ "assumptions": [
+  {
+   "id": "IPO-01",
+   "text": "Crescita dei clienti secondo il piano finanziario dell'utente, non fornito",
+   "status": "IPOTESI",
+   "reference": "Messaggio dell'utente del 2026-02-28"
+  }
+ ],
+ "claims": [
+  {
+   "id": "CL-01",
+   "section": "problema",
+   "kind": "testo",
+   "origin": "citato_dall_utente",
+   "label": "Problema dei clienti",
+   "text": "Le piccole imprese gestiscono le scadenze con fogli di calcolo condivisi",
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-02",
+   "section": "soluzione",
+   "kind": "testo",
+   "origin": "citato_dall_utente",
+   "label": "Soluzione",
+   "text": "Una piattaforma web che centralizza le scadenze e invia promemoria",
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-03",
+   "section": "mercato",
+   "kind": "dato",
+   "origin": "citato_dall_utente",
+   "label": "Mercato totale (TAM)",
+   "text": null,
+   "market_kind": "TAM",
+   "method": null,
+   "value": 2000000000,
+   "unit": "EUR",
+   "period_start": null,
+   "period_end": null,
+   "status": "DA_CONFERMARE",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28: cifra senza metodo di stima",
+   "reason": null
+  },
+  {
+   "id": "CL-04",
+   "section": "mercato",
+   "kind": "dato",
+   "origin": "citato_dall_utente",
+   "label": "Mercato raggiungibile (SAM)",
+   "text": null,
+   "market_kind": "SAM",
+   "method": "Numero di imprese target dichiarato dall'utente per il prezzo medio annuo",
+   "value": 300000000,
+   "unit": "EUR",
+   "period_start": null,
+   "period_end": null,
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-05",
+   "section": "mercato",
+   "kind": "dato",
+   "origin": "proposto_dalla_skill",
+   "label": "Quota ottenibile (SOM)",
+   "text": null,
+   "market_kind": "SOM",
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "MANCANTE",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": null,
+   "reason": null
+  },
+  {
+   "id": "CL-06",
+   "section": "concorrenza",
+   "kind": "concorrente",
+   "origin": "citato_dall_utente",
+   "label": "Concorrente indicato dall'utente",
+   "text": "Beta Tool (nome sintetico), strumento di gestione scadenze generico",
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-07",
+   "section": "concorrenza",
+   "kind": "testo",
+   "origin": "proposto_dalla_skill",
+   "label": "Altri concorrenti e fonti",
+   "text": null,
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "MANCANTE",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": null,
+   "reason": null
+  },
+  {
+   "id": "CL-08",
+   "section": "modello",
+   "kind": "testo",
+   "origin": "citato_dall_utente",
+   "label": "Modello di ricavo",
+   "text": "Abbonamento annuale per cliente",
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-09",
+   "section": "traction",
+   "kind": "dato",
+   "origin": "citato_dall_utente",
+   "label": "Clienti paganti attivi",
+   "text": null,
+   "market_kind": null,
+   "method": null,
+   "value": 12,
+   "unit": "clienti",
+   "period_start": null,
+   "period_end": "2026-02",
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28; nessun documento fornito",
+   "reason": null
+  },
+  {
+   "id": "CL-10",
+   "section": "traction",
+   "kind": "dato",
+   "origin": "citato_dall_utente",
+   "label": "Ricavi dell'ultimo esercizio",
+   "text": null,
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "CONFLITTO_FONTI",
+   "evidence_ids": [
+    "EV-01",
+    "EV-02"
+   ],
+   "assumption_ids": [],
+   "reference": null,
+   "reason": null
+  },
+  {
+   "id": "CL-11",
+   "section": "traction",
+   "kind": "testimonianza",
+   "origin": "citato_dall_utente",
+   "label": "Testimonianza di un cliente",
+   "text": "Il cliente dichiara di risparmiare tempo sulle scadenze (riportato dall'utente, fonte non fornita)",
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-12",
+   "section": "team",
+   "kind": "testo",
+   "origin": "citato_dall_utente",
+   "label": "Compagine societaria",
+   "text": "La visura riporta due soci fondatori",
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "VERIFICATO",
+   "evidence_ids": [
+    "EV-03"
+   ],
+   "assumption_ids": [],
+   "reference": null,
+   "reason": null
+  },
+  {
+   "id": "CL-13",
+   "section": "proiezioni",
+   "kind": "dato",
+   "origin": "citato_dall_utente",
+   "label": "Ricavi previsti a fine 2027 (proiezione dell'utente)",
+   "text": null,
+   "market_kind": null,
+   "method": null,
+   "value": 1500000,
+   "unit": "EUR",
+   "period_start": null,
+   "period_end": "2027",
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [
+    "IPO-01"
+   ],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-14",
+   "section": "fabbisogno",
+   "kind": "dato",
+   "origin": "citato_dall_utente",
+   "label": "Importo da raccogliere",
+   "text": null,
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "MANCANTE",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": null,
+   "reason": null
+  },
+  {
+   "id": "CL-15",
+   "section": "uso_fondi",
+   "kind": "dato",
+   "origin": "citato_dall_utente",
+   "label": "Sviluppo prodotto",
+   "text": null,
+   "market_kind": null,
+   "method": null,
+   "value": 60,
+   "unit": "%",
+   "period_start": null,
+   "period_end": null,
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-16",
+   "section": "uso_fondi",
+   "kind": "dato",
+   "origin": "citato_dall_utente",
+   "label": "Vendite e marketing",
+   "text": null,
+   "market_kind": null,
+   "method": null,
+   "value": 25,
+   "unit": "%",
+   "period_start": null,
+   "period_end": null,
+   "status": "DICHIARATO",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": "Messaggio dell'utente del 2026-02-28",
+   "reason": null
+  },
+  {
+   "id": "CL-17",
+   "section": "uso_fondi",
+   "kind": "dato",
+   "origin": "proposto_dalla_skill",
+   "label": "Altre voci d'uso dei fondi",
+   "text": null,
+   "market_kind": null,
+   "method": null,
+   "value": null,
+   "unit": null,
+   "period_start": null,
+   "period_end": null,
+   "status": "MANCANTE",
+   "evidence_ids": [],
+   "assumption_ids": [],
+   "reference": null,
+   "reason": null
+  }
+ ],
+ "slides": [
+  {
+   "id": "SL-01",
+   "position": 1,
+   "section": "problema",
+   "title": "Il problema",
+   "claim_ids": [
+    "CL-01"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-02",
+   "position": 2,
+   "section": "soluzione",
+   "title": "La soluzione",
+   "claim_ids": [
+    "CL-02"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-03",
+   "position": 3,
+   "section": "mercato",
+   "title": "Il mercato",
+   "claim_ids": [
+    "CL-03",
+    "CL-04",
+    "CL-05"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-04",
+   "position": 4,
+   "section": "concorrenza",
+   "title": "La concorrenza",
+   "claim_ids": [
+    "CL-06",
+    "CL-07"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-05",
+   "position": 5,
+   "section": "modello",
+   "title": "Il modello di ricavo",
+   "claim_ids": [
+    "CL-08"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-06",
+   "position": 6,
+   "section": "traction",
+   "title": "Traction",
+   "claim_ids": [
+    "CL-09",
+    "CL-10"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-07",
+   "position": 7,
+   "section": "team",
+   "title": "Il team",
+   "claim_ids": [
+    "CL-12"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-08",
+   "position": 8,
+   "section": "proiezioni",
+   "title": "Proiezioni dichiarate",
+   "claim_ids": [
+    "CL-13"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-09",
+   "position": 9,
+   "section": "fabbisogno",
+   "title": "Fabbisogno",
+   "claim_ids": [
+    "CL-14"
+   ],
+   "status": "PROPOSTA"
+  },
+  {
+   "id": "SL-10",
+   "position": 10,
+   "section": "uso_fondi",
+   "title": "Uso dei fondi",
+   "claim_ids": [
+    "CL-15",
+    "CL-16",
+    "CL-17"
+   ],
+   "status": "PROPOSTA"
+  }
+ ],
+ "gaps": [
+  "Esaminare il deck precedente (EV-04) e ottenere il piano finanziario (EV-05)",
+  "Chiarire con i documenti ufficiali quale valore dei ricavi sia corretto (CL-10)",
+  "Indicare il metodo di stima del mercato totale (CL-03) e, se l'utente lo vuole, la quota ottenibile (CL-05)",
+  "Indicare l'importo da raccogliere (CL-14) e le restanti voci d'uso dei fondi (CL-17)",
+  "Ottenere le referenze scritte (EV-06) prima di usare la testimonianza (CL-11) in una slide"
+ ],
+ "pending_decisions": [
+  "Confermare o modificare l'ordine proposto delle slide",
+  "Decidere se mostrare ai destinatari il conflitto sui ricavi o risolverlo prima con i documenti ufficiali"
+ ]
+}
