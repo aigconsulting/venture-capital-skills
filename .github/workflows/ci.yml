@@ -21,6 +21,8 @@ jobs:
         run: python3 scripts/validate_due_diligence.py vc-due-diligence-planner/references/example-due-diligence.json
       - name: Validazione della scheda di investment readiness di esempio
         run: python3 scripts/validate_readiness.py vc-investment-readiness/references/example-readiness.json
+      - name: Validazione della struttura di pitch di esempio
+        run: python3 scripts/validate_pitch.py vc-pitch-designer/references/example-pitch.json
       - name: Vocabolario di stati (skills-core, commit fissato)
         uses: actions/checkout@v4
         with:
