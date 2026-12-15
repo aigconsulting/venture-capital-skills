@@ -31,15 +31,17 @@
         ],
         "ticket_min": 500000,
         "ticket_max": 2000000,
-        "currency": "EUR"
+        "currency": "EUR",
+        "direct_investment": true
       },
       "sources": [
         {
-          "ref": "https://example.org/fondo-demo-uno/strategia (sintetico)",
+          "ref": "Pagina strategia del Fondo Demo Uno (sintetico)",
           "kind": "sito",
           "date": "2026-02-20",
           "date_precision": "giorno",
-          "examined": true
+          "examined": true,
+          "url": "https://example.org/fondo-demo-uno/strategia"
         }
       ],
       "fit": {

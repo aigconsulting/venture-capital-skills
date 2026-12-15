@@ -35,6 +35,40 @@ VERDICT_RE = re.compile(r"\bprobabilit[àa]\s+(di|che)\b|\branking\b|\bclassific
 ID_RE = re.compile(r"^INV-\d{2,}$")
 PARTIAL_DATE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
 MANDATE_FOR = {"sector": "sectors", "geography": "geographies", "stage": "stages"}
+# tabella di inclusione geografica dichiarata nello SKILL (unica deduzione ammessa): area -> paesi inclusi
+EU_COUNTRIES = {"austria", "belgio", "bulgaria", "cipro", "croazia", "danimarca", "estonia", "finlandia", "francia",
+                "germania", "grecia", "irlanda", "italia", "lettonia", "lituania", "lussemburgo", "malta", "paesi bassi",
+                "polonia", "portogallo", "repubblica ceca", "romania", "slovacchia", "slovenia", "spagna", "svezia",
+                "ungheria"}
+GEO_INCLUDES = {"europa": EU_COUNTRIES, "unione europea": EU_COUNTRIES, "ue": EU_COUNTRIES}
+
+
+def _norm(v):
+    return re.sub(r"\s+", " ", v.strip().lower()) if isinstance(v, str) else None
+
+
+def geography_covered(geo, mandate_geos):
+    """La geografia dell'impresa è nel mandato: stessa voce, oppure paese incluso in un'area della tabella."""
+    g = _norm(geo)
+    if not g or not isinstance(mandate_geos, list):
+        return False
+    for m in map(_norm, mandate_geos):
+        if m == g or g in GEO_INCLUDES.get(m, ()):
+            return True
+    return False
+
+
+def expected_ticket(mandate, cap):
+    """fit.ticket ricalcolato: si/no dal ticket del mandato e dal capitale richiesto nella stessa valuta, altrimenti None."""
+    if not isinstance(mandate, dict) or not isinstance(cap, dict) or not _num(cap.get("amount")):
+        return None
+    tmin, tmax = mandate.get("ticket_min"), mandate.get("ticket_max")
+    if (tmin is None and tmax is None) or mandate.get("ticket_conflicts"):
+        return None
+    if _norm(mandate.get("currency")) != _norm(cap.get("currency")):
+        return "valuta"
+    amt = cap["amount"]
+    return "si" if (tmin is None or amt >= tmin) and (tmax is None or amt <= tmax) else "no"
 
 
 def _iso(v):
@@ -212,6 +246,18 @@ def validate(doc):
             md = mandate if isinstance(mandate, dict) else {}
             if md.get("ticket_conflicts") and fit["ticket"] != "non_noto":
                 errors.append(f"{tag}.fit.ticket: non_noto con ticket in conflitto tra fonti")
+            for c in CRITERIA:
+                if fit[c] == "no" and (not examined or not isinstance(mandate, dict)):
+                    errors.append(f"{tag}.fit.{c}: 'no' solo dal mandato di una fonte esaminata e datata (altrimenti non_noto)")
+            et = expected_ticket(mandate, cap) if examined else None
+            if et == "valuta" and fit["ticket"] != "non_noto":
+                errors.append(f"{tag}.fit.ticket: non_noto con ticket e capitale richiesto in valute diverse (nessuna conversione)")
+            elif et in ("si", "no") and fit["ticket"] != et:
+                errors.append(f"{tag}.fit.ticket: ricalcolato {et!r} da ticket_min/ticket_max e capitale richiesto, trovato {fit['ticket']!r}")
+            if fit["geography"] == "si" and isinstance(mandate, dict) and mandate.get("geographies") is not None \
+                    and not geography_covered(ctx.get("geography"), mandate.get("geographies")):
+                errors.append(f"{tag}.fit.geography: 'si' solo se la geografia dell'impresa è nel mandato o inclusa in un'area "
+                              "della tabella dello SKILL (Europa e Unione europea includono i paesi UE)")
             vals = [fit[c] for c in CRITERIA]
             expected = "compatibile" if all(x == "si" for x in vals) else "non_compatibile" if "no" in vals else "non_noto"
             if md.get("direct_investment") is False:
@@ -230,6 +276,18 @@ def validate(doc):
 
         if status == "VERIFICATO" and not examined:
             errors.append(f"{tag}: VERIFICATO richiede una fonte esaminata e datata")
+        if status == "VERIFICATO" and isinstance(fit, dict) and any(fit[c] == "non_noto" for c in CRITERIA):
+            errors.append(f"{tag}: VERIFICATO solo con i quattro criteri determinati dalla fonte (con un criterio non_noto: DA_CONFERMARE)")
+        has_url = any(_text(s.get("url")) or (_text(s.get("ref")) and s["ref"].startswith(("http://", "https://"))) for s in examined)
+        url_missing = any(s.get("url_missing") is True for s in examined)
+        for s in sources:
+            if isinstance(s, dict) and s.get("url_missing") not in (None, True, False):
+                errors.append(f"{tag}.sources: url_missing true, false oppure assente")
+        if status == "VERIFICATO" and examined and not has_url:
+            if not url_missing:
+                errors.append(f"{tag}: VERIFICATO richiede l'URL della fonte esaminata (url), oppure url_missing true con una lacuna")
+            elif not any(isinstance(g, str) and "url" in g.lower() for g in (v.get("gaps") or [])):
+                errors.append(f"{tag}.gaps: con url_missing true una lacuna che chieda l'URL della fonte")
         inv_gaps = v.get("gaps")
         if not isinstance(inv_gaps, list) or not all(_text(g) for g in inv_gaps):
             errors.append(f"{tag}.gaps: elenco di lacune (testo), vuoto solo per un investitore senza lacune")

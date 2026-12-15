@@ -149,3 +149,45 @@ class ValidateScouting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FitConsistency(unittest.TestCase):
+    """Tema 7: fit ricalcolato, inclusione geografica da tabella, VERIFICATO e URL."""
+
+    def bad(self, doc, fragment):
+        errs = validate(doc)
+        self.assertTrue(any(fragment in e for e in errs), f"{fragment!r} non trovato in {errs}")
+
+    def test_ticket_recomputed(self):
+        a = sample(); a["context"]["capital_sought"]["amount"] = 3000000
+        self.bad(a, "fit.ticket: ricalcolato 'no'")
+        i = inv(a, "INV-01"); i["fit"]["ticket"] = "no"; i["fit_overall"] = "non_compatibile"
+        self.assertEqual(validate(a), [])
+        a = sample(); a["context"]["capital_sought"]["currency"] = "USD"
+        self.bad(a, "valute diverse")
+
+    def test_no_needs_examined_mandate(self):
+        a = sample(); i = inv(a, "INV-02"); i["fit"]["sector"] = "no"; i["fit_overall"] = "non_compatibile"
+        self.bad(a, "'no' solo dal mandato")
+
+    def test_geography_inclusion_table(self):
+        a = sample(); i = inv(a, "INV-01"); i["mandate"]["geographies"] = ["Europa"]
+        self.assertEqual(validate(a), [])   # Italia inclusa in Europa (tabella dello SKILL)
+        i["mandate"]["geographies"] = ["Nord America"]
+        self.bad(a, "fit.geography")
+
+    def test_verified_needs_all_criteria(self):
+        a = sample(); i = inv(a, "INV-01"); i["mandate"]["stages"] = None; i["fit"]["stage"] = "non_noto"
+        i["fit_overall"] = "non_noto"
+        self.bad(a, "VERIFICATO solo con i quattro criteri")
+        i["status"] = "DA_CONFERMARE"; i["gaps"] = ["stadi non pubblicati dal gestore"]
+        self.assertEqual(validate(a), [])
+
+    def test_verified_needs_url(self):
+        a = sample(); s = inv(a, "INV-01")["sources"][0]; s["url"] = None
+        self.bad(a, "richiede l'URL")
+        s["url_missing"] = True
+        self.bad(a, "lacuna che chieda l'URL")
+        inv(a, "INV-01")["gaps"] = ["Chiedere l'URL della pagina incollata"]
+        self.assertEqual(a["outcome"], "PARZIALE")
+        self.assertEqual(validate(a), [])   # URL mancante: lacuna, quindi mai COMPLETO
