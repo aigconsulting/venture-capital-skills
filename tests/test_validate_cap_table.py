@@ -4,7 +4,8 @@ import pathlib
 import unittest
 
 from scripts.dilution import simulate
-from scripts.validate_cap_table import compute, compute_pct, validate
+from scripts.dilution import compute, compute_pct
+from scripts.validate_cap_table import validate
 
 EXAMPLE_PCT = pathlib.Path(__file__).resolve().parents[1] / "vc-cap-table-simulator" / "references" / "example-cap-table-solo-percentuali.json"
 EXAMPLE = pathlib.Path(__file__).resolve().parents[1] / "vc-cap-table-simulator" / "references" / "example-cap-table.json"
@@ -418,8 +419,9 @@ class PoolSemantics(unittest.TestCase):
 
     def test_pool_target_counts_existing_pool(self):
         r = compute({"A": 5000000, "B": 3000000}, 500000, 9000000, 3000000, 0.10)
-        self.assertAlmostEqual(r["pool_post_pct"], 0.10)
-        self.assertAlmostEqual(r["new_pool_shares"], 0.10 * r["post_total_shares"] - 500000)
+        self.assertAlmostEqual(r["pool_post_pct"], 0.10, places=6)
+        self.assertIsInstance(r["new_pool_shares"], int)
+        self.assertLessEqual(abs(r["new_pool_shares"] - (0.10 * r["post_total_shares"] - 500000)), 1)
 
 
 DECL = {"status": "DICHIARATO", "document_ids": None, "reference": "Messaggio dell'utente del 2026-12-10"}
@@ -482,16 +484,16 @@ class PercentageCalculation(unittest.TestCase):
     bad = ValidateCapTable.bad
 
     def test_engine_pct_matches_share_engine(self):
-        e = compute({"A": 700, "B": 300}, 0, 3000000, 600000)
+        e = compute({"A": 7000000, "B": 3000000}, 0, 3000000, 600000)
         p = compute_pct({"A": .7, "B": .3}, 0.0, 3000000, 600000)
         for k in ("A", "B"):
-            self.assertAlmostEqual(e["ownership"][k], p["ownership"][k])
+            self.assertAlmostEqual(e["ownership"][k], p["ownership"][k], places=6)
         self.assertAlmostEqual(p["new_investor_pct"], 1 / 6)
-        e = compute({"A": 500, "B": 300, "C": 100}, 100, 5000000, 1500000, 0.12)
+        e = compute({"A": 5000000, "B": 3000000, "C": 1000000}, 1000000, 5000000, 1500000, 0.12)
         p = compute_pct({"A": .5, "B": .3, "C": .1}, 0.1, 5000000, 1500000, 0.12)
         for k in ("A", "B", "C"):
-            self.assertAlmostEqual(e["ownership"][k], p["ownership"][k])
-        self.assertAlmostEqual(e["pool_post_pct"], p["pool_post_pct"])
+            self.assertAlmostEqual(e["ownership"][k], p["ownership"][k], places=6)
+        self.assertAlmostEqual(e["pool_post_pct"], p["pool_post_pct"], places=6)
         self.assertIsNone(p["price_per_share"]); self.assertIsNone(p["post_total_shares"])
 
     def test_engine_pct_invalid(self):
@@ -519,7 +521,7 @@ class PercentageCalculation(unittest.TestCase):
     def test_pct_calculation_cannot_invent_price_or_shares(self):
         for k, v in (("price_per_share", 1.5), ("post_total_shares", 1000000), ("new_investor_shares", 5), ("new_pool_shares", 0)):
             a = pct_calc(sample_pct()); a["scenarios"][0]["result"][k] = v
-            self.bad(a, "solo percentuali va null")
+            self.bad(a, "senza numero di azioni va null")
 
     def test_pct_calculation_cannot_be_complete_or_blocked(self):
         a = pct_calc(sample_pct()); a["outcome"] = "COMPLETO"; a["outcome_reason"] = None
@@ -581,3 +583,70 @@ class CompleteVerified(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def investor_only_doc():
+    """Pre-money e importo noti, cap table non fornita: scenario solo_quota_investitore (PARZIALE)."""
+    doc = blocked(sample_pct())
+    doc["shareholders"] = []
+    doc["option_pool"] = {"shares": None, "pct": None, "status": "MANCANTE", "document_ids": None, "reference": None}
+    doc["scenarios"] = [{"id": "SCN-01", "kind": "solo_quota_investitore", "label": "solo quota del nuovo investitore",
+                         "pre_money": 4000000, "investment": 1000000, "pool_target_post_pct": None,
+                         "terms": {"status": "DICHIARATO", "document_ids": None, "reference": "Messaggio dell'utente del 2026-12-10"},
+                         "status": "IPOTESI",
+                         "result": {"post_money": 5000000, "price_per_share": None, "new_investor_shares": None,
+                                    "new_pool_shares": None, "post_total_shares": None, "new_investor_pct": 0.2,
+                                    "pool_post_pct": None, "ownership": None, "rounding": None}}]
+    doc["outcome"] = "PARZIALE"
+    doc["outcome_reason"] = "cap table non fornita: solo la quota del nuovo investitore"
+    doc["gaps"] = ["cap table non fornita"]
+    return doc
+
+
+class EngineAndFigures(unittest.TestCase):
+    """Tema 3: motore unico, azioni intere con residuo, solo quota investitore, nessuna cifra fuori da result."""
+
+    def bad(self, doc, fragment):
+        errs = validate(doc)
+        self.assertTrue(any(fragment in e for e in errs), f"{fragment!r} non trovato in {errs}")
+
+    def test_validator_uses_dilution_engine(self):
+        import scripts.validate_cap_table as v
+        import scripts.dilution as d
+        self.assertEqual(v.compute.__code__.co_filename, d.compute.__code__.co_filename)
+        self.assertFalse(hasattr(v, "TOL_PRICE") and "def compute" in pathlib.Path(v.__file__).read_text(encoding="utf-8"))
+
+    def test_fractional_shares_rejected(self):
+        a = sample(); scn(a, "SCN-01")["result"]["new_investor_shares"] = 3166666.67
+        self.bad(a, "SCN-01.result.new_investor_shares")
+
+    def test_rounding_required(self):
+        a = sample(); scn(a, "SCN-01")["result"]["rounding"] = None
+        self.bad(a, "SCN-01.result.rounding")
+        a = sample(); scn(a, "SCN-01")["result"]["rounding"]["residual_amount"] = 5
+        self.bad(a, "SCN-01.result.rounding")
+
+    def test_investor_only_admitted(self):
+        self.assertEqual(validate(investor_only_doc()), [])
+
+    def test_investor_only_wrong_or_complete(self):
+        a = investor_only_doc(); a["scenarios"][0]["result"]["new_investor_pct"] = 0.25
+        self.bad(a, "new_investor_pct")
+        a = investor_only_doc(); a["outcome"] = "COMPLETO"; a["outcome_reason"] = None; a["gaps"] = []
+        self.bad(a, "COMPLETO incompatibile")
+
+    def test_investor_only_not_with_shareholders(self):
+        a = sample(); scn(a, "SCN-01")["kind"] = "solo_quota_investitore"
+        self.bad(a, "solo senza soci")
+        a = investor_only_doc(); a["scenarios"][0]["kind"] = "altro"
+        self.bad(a, "SCN-01.kind")
+
+    def test_free_text_figure_rejected(self):
+        a = sample(); a["gaps"] = list(a.get("gaps") or []) + ["dopo il round il fondatore A scende al 39,5%"]
+        self.bad(a, "testi liberi")
+
+    def test_free_text_input_figures_admitted(self):
+        a = sample(); a["gaps"] = list(a.get("gaps") or []) + ["pool obiettivo 10% da confermare"]
+        self.assertEqual(validate(a), [])
+        a = sample_pct(); a["gaps"] = list(a.get("gaps") or []) + ["quota del socio A 55% da documento"]
+        self.assertEqual(validate(a), [])

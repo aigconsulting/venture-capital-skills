@@ -41,101 +41,16 @@ PLACEHOLDERS = {"n/a", "na", "n.d.", "nd", "tbd", "todo", "xxx", "???", "-", "--
 SH_RE = re.compile(r"^SH-\d{2,}$")
 DOC_RE = re.compile(r"^DOC-\d{2,}$")
 SCN_RE = re.compile(r"^SCN-\d{2,}$")
+SCENARIO_KINDS = {"cap_table", "solo_quota_investitore"}
 TOL_FRACTION = 1e-6   # quote (frazioni)
 TOL_SUM = 1e-5        # somma delle quote
-TOL_SHARES = 0.5      # azioni (ammesso arrotondamento all'intero)
+TOL_SHARES = 1e-6     # azioni intere: regola di arrotondamento del motore, nessuna tolleranza
 TOL_MONEY = 0.01
 TOL_PRICE = 1e-4
 
 
-# ---------------------------------------------------------------- motore deterministico
-def compute(shares, existing_pool, pre_money, investment, pool_target=None):
-    """Round equity primario semplice con pool opzioni nel pre-money.
-
-    shares: {id: azioni > 0}; existing_pool: azioni >= 0 (già presenti);
-    pool_target: None (nessun top-up) oppure quota del pool sul post-round interamente diluito.
-    Con pool_target il pool (esistente + nuovo) pesa solo sui soci preesistenti ("option pool shuffle").
-    """
-    def pos(x):
-        return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
-    if not pos(pre_money) or not pos(investment):
-        raise ValueError("valutazione pre-money e investimento devono essere positivi e finiti")
-    if not isinstance(shares, dict) or not shares or not all(pos(s) for s in shares.values()):
-        raise ValueError("serve almeno un socio e ogni numero di azioni deve essere positivo")
-    if not isinstance(existing_pool, (int, float)) or isinstance(existing_pool, bool) or not math.isfinite(existing_pool) or existing_pool < 0:
-        raise ValueError("pool esistente: numero non negativo richiesto")
-    e = math.fsum(shares.values())
-    i = investment / (pre_money + investment)
-    if pool_target is None:
-        n = (e + existing_pool) / (1 - i)
-        new_pool = 0.0
-    else:
-        if not isinstance(pool_target, (int, float)) or isinstance(pool_target, bool) or not 0 < pool_target < 1:
-            raise ValueError("pool_target_post_pct deve essere tra 0 e 1 (esclusi) oppure null")
-        if i + pool_target >= 1:
-            raise ValueError("quota investitore e pool obiettivo non lasciano quota ai soci esistenti")
-        n = e / (1 - i - pool_target)
-        new_pool = pool_target * n - existing_pool
-        if new_pool < -TOL_SHARES:
-            raise ValueError("il pool esistente supera già l'obiettivo post-round")
-        new_pool = max(new_pool, 0.0)
-    inv_shares = i * n
-    return {
-        "post_money": pre_money + investment,
-        "price_per_share": investment / inv_shares,
-        "new_investor_shares": inv_shares,
-        "new_pool_shares": new_pool,
-        "post_total_shares": n,
-        "new_investor_pct": i,
-        "pool_post_pct": (existing_pool + new_pool) / n,
-        "ownership": {k: s / n for k, s in shares.items()},
-    }
-
-
-def compute_pct(pcts, pool_pct, pre_money, investment, pool_target=None):
-    """Quote percentuali post-round senza numero di azioni (nessun prezzo per azione).
-
-    pcts: {id: frazione} dei soci sul capitale pre-round interamente diluito; pool_pct: frazione del pool
-    esistente sullo stesso capitale (0.0 se pool zero dichiarato); le quote più il pool sommano a 1.
-    Stesso modello di compute: pool obiettivo nel pre-money, pesa solo sui soci preesistenti.
-    """
-    def pos(x):
-        return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
-    if not pos(pre_money) or not pos(investment):
-        raise ValueError("valutazione pre-money e investimento devono essere positivi e finiti")
-    if not isinstance(pcts, dict) or not pcts or not all(pos(x) and x <= 1 for x in pcts.values()):
-        raise ValueError("serve almeno un socio e ogni quota deve essere in (0, 1]")
-    if not isinstance(pool_pct, (int, float)) or isinstance(pool_pct, bool) or not 0 <= pool_pct < 1:
-        raise ValueError("pool esistente: frazione in [0, 1) richiesta")
-    a = math.fsum(pcts.values())
-    if abs(a + pool_pct - 1) > TOL_SUM:
-        raise ValueError(f"le quote (pool incluso) sommano {a + pool_pct:.4%} e non 100%")
-    i = investment / (pre_money + investment)
-    if pool_target is None:
-        scale = (1 - i) / (a + pool_pct)
-        own = {k: x * scale for k, x in pcts.items()}
-        pool_post = pool_pct * scale
-    else:
-        if not isinstance(pool_target, (int, float)) or isinstance(pool_target, bool) or not 0 < pool_target < 1:
-            raise ValueError("pool_target_post_pct deve essere tra 0 e 1 (esclusi) oppure null")
-        if i + pool_target >= 1:
-            raise ValueError("quota investitore e pool obiettivo non lasciano quota ai soci esistenti")
-        holders = 1 - i - pool_target
-        own = {k: x / a * holders for k, x in pcts.items()}
-        existing_post = pool_pct / a * holders
-        if existing_post > pool_target + TOL_FRACTION:
-            raise ValueError("il pool esistente supera già l'obiettivo post-round")
-        pool_post = pool_target
-    return {
-        "post_money": pre_money + investment,
-        "price_per_share": None,
-        "new_investor_shares": None,
-        "new_pool_shares": None,
-        "post_total_shares": None,
-        "new_investor_pct": i,
-        "pool_post_pct": pool_post,
-        "ownership": own,
-    }
+# ---------------------------------------------------------------- motore unico (scripts/dilution.py)
+from dilution import compute, compute_pct, investor_only  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------- utilità
@@ -375,7 +290,7 @@ def validate(doc):
     if not isinstance(sl, list):
         errors.append("scenarios: elenco richiesto (anche vuoto)")
         sl = []
-    n_computed = n_data_blocked = n_na = n_pct_computed = n_producible = 0
+    n_computed = n_data_blocked = n_na = n_pct_computed = n_producible = n_investor_only = 0
     na_base_ok = False
     seen = set()
     for n, s in enumerate(sl):
@@ -418,6 +333,34 @@ def validate(doc):
             if status != "NON_APPLICABILE" or result is not None:
                 errors.append(f"{tag}: con strumenti fuori modello presenti (SAFE, convertibili, preferenze, secondari, diritti speciali) stato NON_APPLICABILE e result null")
             continue
+        kind = s.get("kind", "cap_table")
+        if kind not in SCENARIO_KINDS:
+            errors.append(f"{tag}.kind: uno tra {sorted(SCENARIO_KINDS)} (assente = cap_table)")
+            continue
+        if kind == "solo_quota_investitore":
+            # pre-money e importo noti, cap table non fornita: solo post-money e quota del nuovo investitore dal motore
+            if hl:
+                errors.append(f"{tag}.kind: solo_quota_investitore solo senza soci in scheda (con i soci si simula la cap table)")
+                continue
+            if pt is not None:
+                errors.append(f"{tag}.pool_target_post_pct: null in solo_quota_investitore (il pool richiede la cap table)")
+            if not vi_ok:
+                n_data_blocked += 1
+                if result is not None or status != "MANCANTE":
+                    errors.append(f"{tag}: senza pre-money e importo status MANCANTE e result null")
+                continue
+            n_producible += 1
+            if outcome in C.BLOCKED and result is None:
+                continue
+            if status != "IPOTESI":
+                errors.append(f"{tag}.status: IPOTESI per uno scenario calcolato")
+            if not isinstance(result, dict):
+                errors.append(f"{tag}.result: richiesto (pre-money e importo noti), ricalcolato dal validatore")
+                continue
+            n_computed += 1
+            n_investor_only += 1
+            _check_result(tag, result, investor_only(v, i), errors)
+            continue
         if not (data_ok or pct_ok):
             n_data_blocked += 1
             if result is not None:
@@ -454,6 +397,8 @@ def validate(doc):
         if not (isinstance(gl, list) and any(isinstance(g, str) and re.search(r"somm|quot|percent|%", g, re.I) for g in gl)):
             errors.append(f"gaps: dichiarare la lacuna sulle quote percentuali che sommano {pct_total:.1%} e non 100% (nessun calcolo, nessuna normalizzazione)")
 
+    _check_free_figures(doc, hl, pool, sl, pct_total, errors)
+
     # esito (regola unica del contratto, sezione «Esiti»): risultato = scenario calcolato dal motore, oppure risposta
     # «fuori modello» (scenari NON_APPLICABILE) su dati di base noti
     has_result = n_producible > 0 or (n_na > 0 and na_base_ok)
@@ -461,6 +406,8 @@ def validate(doc):
     gaps = []
     if n_pct_computed:
         gaps.append("quote solo percentuali (numero di azioni non noto)")
+    if n_investor_only:
+        gaps.append("cap table non fornita (solo quota del nuovo investitore)")
     if per_unknown:
         gaps.append("perimetro non noto (SAFE, convertibili, preferenze, secondari, diritti speciali)")
     if per_present:
@@ -488,17 +435,76 @@ def validate(doc):
     return errors
 
 
+PCT_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s?%")
+USER_TEXT_KEYS = {"reference", "ref", "date_note", "name"}   # parole dell'utente o dei documenti
+
+
+def _pcts_in(o, mode, under_user=False):
+    """Percentuali nei testi. mode "free": testi liberi della scheda (esclusi result, refused_requests e le parole
+    dell'utente); mode "user": solo le parole dell'utente o dei documenti (reference, ref, date_note, name)."""
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("result", "refused_requests"):
+                continue
+            user = under_user or k in USER_TEXT_KEYS
+            if mode == "free" and user:
+                continue
+            yield from _pcts_in(v, mode, user)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _pcts_in(v, mode, under_user)
+    elif isinstance(o, str) and (mode == "free" or under_user):
+        for m in PCT_RE.findall(o):
+            yield float(m.replace(",", "."))
+
+
+def _check_free_figures(doc, hl, pool, sl, pct_total, errors):
+    """Nessuna cifra calcolata fuori da result: le percentuali nei testi liberi (label, gaps, outcome_reason, note)
+    sono solo dati in ingresso (quote dichiarate, pool, pool obiettivo), parole dell'utente nei reference, la somma
+    delle quote dichiarate o 100%."""
+    allowed = {100.0}
+    for h in hl:
+        if isinstance(h, dict):
+            for f in ("pct", "declared_post_pct"):
+                if _num(h.get(f)):
+                    allowed.add(round(h[f] * 100, 4))
+    if isinstance(pool, dict) and _num(pool.get("pct")):
+        allowed.add(round(pool["pct"] * 100, 4))
+    for sc in sl:
+        if isinstance(sc, dict) and _num(sc.get("pool_target_post_pct")):
+            allowed.add(round(sc["pool_target_post_pct"] * 100, 4))
+    if pct_total is not None:
+        allowed.add(round(pct_total * 100, 4))
+    allowed.update(round(x, 4) for x in _pcts_in(doc, "user"))
+    bad = sorted({x for x in _pcts_in(doc, "free") if not any(abs(x - a) < 0.05 for a in allowed)})
+    if bad:
+        errors.append("testi liberi: percentuali non presenti tra i dati in ingresso né in result "
+                      f"({', '.join(f'{x:g}%' for x in bad)}): ogni cifra calcolata proviene da result (motore unico)")
+
+
 def _check_result(tag, r, exp, errors):
     checks = (("post_money", TOL_MONEY), ("price_per_share", TOL_PRICE), ("new_investor_shares", TOL_SHARES),
               ("new_pool_shares", TOL_SHARES), ("post_total_shares", TOL_SHARES),
               ("new_investor_pct", TOL_FRACTION), ("pool_post_pct", TOL_FRACTION))
+    rnd = r.get("rounding")
+    if exp.get("rounding") is None:
+        if rnd is not None:
+            errors.append(f"{tag}.result.rounding: null senza numero di azioni (nessun arrotondamento)")
+    elif not isinstance(rnd, dict) or rnd.get("rule") != "per_difetto" \
+            or not _close(rnd.get("residual_amount"), exp["rounding"]["residual_amount"], TOL_MONEY):
+        errors.append(f"{tag}.result.rounding: {{\"rule\": \"per_difetto\", \"residual_amount\": "
+                      f"{exp['rounding']['residual_amount']:.2f}}} (azioni intere per difetto, residuo non investito in azioni)")
     for k, tol in checks:
         if exp[k] is None:
             if r.get(k) is not None:
-                errors.append(f"{tag}.result.{k}: con quote solo percentuali va null (nessun prezzo per azione né numero di azioni), trovato {r.get(k)!r}")
+                errors.append(f"{tag}.result.{k}: senza numero di azioni va null (nessun prezzo per azione né numero di azioni), trovato {r.get(k)!r}")
         elif not _close(r.get(k), exp[k], tol):
             errors.append(f"{tag}.result.{k}: ricalcolato {exp[k]!r}, trovato {r.get(k)!r}")
     own = r.get("ownership")
+    if exp["ownership"] is None:
+        if own is not None:
+            errors.append(f"{tag}.result.ownership: null senza cap table (solo quota del nuovo investitore)")
+        return
     if not isinstance(own, dict) or set(own) != set(exp["ownership"]):
         errors.append(f"{tag}.result.ownership: una quota per ciascun socio ({sorted(exp['ownership'])})")
         return

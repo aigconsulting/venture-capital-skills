@@ -123,15 +123,19 @@
       "result": {
         "post_money": 12000000,
         "price_per_share": 0.947368,
-        "new_investor_shares": 3166666.67,
-        "new_pool_shares": 0.0,
-        "post_total_shares": 12666666.67,
+        "new_investor_shares": 3166666,
+        "new_pool_shares": 0,
+        "post_total_shares": 12666666,
         "new_investor_pct": 0.25,
         "pool_post_pct": 0.039474,
         "ownership": {
           "SH-01": 0.394737,
           "SH-02": 0.236842,
           "SH-03": 0.078947
+        },
+        "rounding": {
+          "rule": "per_difetto",
+          "residual_amount": 0.63
         }
       }
     },
@@ -152,15 +156,19 @@
       "result": {
         "post_money": 12000000,
         "price_per_share": 0.866667,
-        "new_investor_shares": 3461538.46,
-        "new_pool_shares": 884615.38,
-        "post_total_shares": 13846153.85,
+        "new_investor_shares": 3461538,
+        "new_pool_shares": 884615,
+        "post_total_shares": 13846153,
         "new_investor_pct": 0.25,
         "pool_post_pct": 0.1,
         "ownership": {
           "SH-01": 0.361111,
           "SH-02": 0.216667,
           "SH-03": 0.072222
+        },
+        "rounding": {
+          "rule": "per_difetto",
+          "residual_amount": 0.29
         }
       }
     },

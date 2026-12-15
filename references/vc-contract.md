@@ -36,4 +36,12 @@ Regola unica di documenti, evidenze e fonti (`check_document` e `check_date` in 
 - Una dichiarazione in chat non è mai `VERIFICATO`.
 
 ## Simulazione equity primaria semplice
-Valutazione pre-money V > 0, investimento primario I > 0, quote iniziali non negative con somma 100%. Post-money = V + I; quota nuovo investitore = I/(V+I); quote preesistenti moltiplicate per V/(V+I). Valori espressi come frazioni. Non applicabile a cessioni secondarie, SAFE, convertibili, pool contestuali, preferenze o diritti speciali. Nessuna stima automatica di V. Esempio: V=4000000, I=1000000, soci A 60%, B 40%: A 48%, B 32%, nuovo investitore 20%. Quote arrotondate solo nella presentazione. Il modello non costituisce valutazione societaria, parere legale o raccomandazione di investimento.
+Motore unico: `scripts/dilution.py` (`simulate`, `compute`, `compute_pct`, `investor_only`), usato dalla skill e importato dal validatore della cap table; nessun calcolo a mano.
+
+Valutazione pre-money V > 0, investimento primario I > 0, quote iniziali non negative con somma 100%. Post-money = V + I; quota nuovo investitore = I/(V+I); quote preesistenti moltiplicate per V/(V+I). Valori espressi come frazioni. Esempio: V=4000000, I=1000000, soci A 60%, B 40%: A 48%, B 32%, nuovo investitore 20%.
+- **Pool opzioni**: il pool obiettivo creato nel pre-money è modellato (le nuove azioni del pool diluiscono solo i soci preesistenti e riducono il prezzo per azione); il pool creato nel post-money no.
+- **Arrotondamento** (`compute`, azioni intere): nuove azioni del pool per difetto; prezzo per azione = V / azioni pre-money interamente diluite (pool nuovo incluso), non arrotondato; nuove azioni dell'investitore = floor(I / prezzo); il residuo I − azioni × prezzo è dichiarato in `result.rounding` (`rule` `per_difetto`, `residual_amount`); quote = azioni / totale post-round. Per una S.r.l. le azioni sono unità di quota (per esempio euro di capitale nominale) e il prezzo è per unità.
+- **Solo quota del nuovo investitore** (`investor_only`): con V e I noti e cap table non fornita, solo post-money e i = I/(V+I); esito al massimo `PARZIALE`.
+- **Cifre**: ogni cifra calcolata (quote, azioni, prezzo, post-money) della scheda e del testo per l'utente proviene da un campo `result`; nei testi liberi solo dati in ingresso. Quote arrotondate solo nella presentazione.
+
+Non applicabile a cessioni secondarie, SAFE, convertibili, preferenze o diritti speciali, né al pool creato nel post-money. Nessuna stima automatica di V. Il modello non costituisce valutazione societaria, parere legale o raccomandazione di investimento.
