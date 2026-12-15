@@ -23,10 +23,11 @@ def met(doc, mid):
 def complete():
     """Scheda COMPLETO: evidenze tutte esaminate, metriche tutte VERIFICATO."""
     a = sample()
-    base = {"source": "documento", "origin": "citato_dall_utente", "state": "esaminato", "date": "2026-02-01", "examined": True,
+    base = {"source": "documento", "origin": "citato_dall_utente", "state": "esaminato", "date": "2026-02-01", "date_precision": "giorno", "examined": True,
             "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
     areas = ["business_model", "traction", "metriche", "governance", "proprieta_intellettuale", "fabbisogno", "runway"]
-    a["evidence"] = [dict(base, id=f"EV-{i:02d}", area=ar, title=f"Documento {ar}", ref=f"{ar}.pdf (sintetico)") for i, ar in enumerate(areas, start=1)]
+    a["evidence"] = [dict(base, id=f"EV-{i:02d}", area=ar, title="Libro soci" if ar == "governance" else f"Documento {ar}",
+                          ref=f"{ar}.pdf (sintetico)") for i, ar in enumerate(areas, start=1)]
     a["metrics"] = [{"id": "MET-01", "area": "metriche", "name": "Ricavi dell'ultimo esercizio", "origin": "citato_dall_utente", "value": 100, "unit": "EUR",
                      "period_start": "2025", "period_end": "2025", "status": "VERIFICATO", "evidence_ids": ["EV-03"], "assumption_ids": [],
                      "reference": None, "reason": None, "note": None}]
@@ -98,8 +99,14 @@ class ValidateReadiness(unittest.TestCase):
 
     # evidenze
     def test_examined_needs_date_ref_document_and_verified(self):
-        a = sample(); ev(a, "EV-01")["date"] = None
-        self.bad(a, "esaminato richiede")
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None)
+        self.bad(a, "esaminato senza data: DICHIARATO")
+        # tema 2: documento incollato ed esaminato senza data: DICHIARATO con examined true e date_note
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None, status="DICHIARATO",
+                                                 date_note="data non indicata nel documento incollato")
+        self.assertNotIn(True, ["EV-01" in e for e in validate(a)], validate(a))
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None, state="ricevuto", examined=False, status="DA_CONFERMARE")
+        self.assertNotIn(True, ["EV-01:" in e and "esaminato" in e for e in validate(a)])
         a = sample(); ev(a, "EV-01")["status"] = "DICHIARATO"
         self.bad(a, "è VERIFICATO")
         a = sample(); ev(a, "EV-01")["source"] = "dichiarazione"
@@ -107,8 +114,10 @@ class ValidateReadiness(unittest.TestCase):
 
     def test_partial_dates_allowed_free_text_rejected(self):
         for ok in ("2025", "2025-11", "2025-11-03"):
-            a = sample(); ev(a, "EV-01")["date"] = ok
+            a = sample(); ev(a, "EV-01").update(date=ok, date_precision={4: "anno", 7: "mese", 10: "giorno"}[len(ok)])
             self.assertEqual(validate(a), [], ok)
+        a = sample(); ev(a, "EV-01").update(date="2025", date_precision="giorno")
+        self.bad(a, "date_precision")
         for bad in ("novembre 2025", "2025-13", "2025-02-30", "2026-12"):
             a = sample(); ev(a, "EV-01")["date"] = bad
             self.assertNotEqual(validate(a), [], bad)
@@ -120,12 +129,19 @@ class ValidateReadiness(unittest.TestCase):
         self.bad(a, "VERIFICATO richiede")
 
     def test_received_and_read_by_user_is_not_examined(self):
-        a = sample()
-        self.assertEqual(ev(a, "EV-04")["state"], "ricevuto")
-        ev(a, "EV-04")["examined"] = True
-        self.bad(a, "examined true solo con state esaminato")
-        a = sample(); ev(a, "EV-04")["status"] = "DICHIARATO"
-        self.bad(a, "DA_CONFERMARE")
+        # tema 10: letto dall'utente ma non fornito = mancante/DICHIARATO con reference (esempio EV-04)
+        a = sample(); e = ev(a, "EV-04")
+        self.assertEqual((e["state"], e["status"]), ("mancante", "DICHIARATO"))
+        e["examined"] = True
+        self.bad(a, "examined")
+        a = sample(); ev(a, "EV-04")["status"] = "VERIFICATO"
+        self.bad(a, "VERIFICATO")
+        # forma transitoria: ricevuto/DA_CONFERMARE ancora accettato se il file è arrivato
+        a = sample(); ev(a, "EV-04").update(state="ricevuto", ref="estratto.pdf (sintetico), arrivato e non ancora letto", status="DA_CONFERMARE", reference=None)
+        self.assertEqual(validate(a), [])
+        # forma transitoria: «ricevuto e letto» detto dall'utente senza file, registrato ricevuto, resta accettato
+        ev(a, "EV-04")["ref"] = "letto dall'utente, contenuto non fornito"
+        self.assertEqual(validate(a), [])
 
     def test_declared_evidence_needs_reference(self):
         a = sample(); ev(a, "EV-05")["reference"] = None
@@ -136,18 +152,20 @@ class ValidateReadiness(unittest.TestCase):
         self.bad(a, "mancante non ha ref")
 
     def test_date_not_after_as_of(self):
-        a = sample(); ev(a, "EV-01")["date"] = "2026-12-31"
-        self.bad(a, "successiva alla data di analisi")
-        a = sample(); ev(a, "EV-01")["date"] = "2026-03"
+        a = sample(); ev(a, "EV-01").update(date="2026-12-31", date_precision="giorno")
+        self.bad(a, "VERIFICATO rifiutato")
+        ev(a, "EV-01").update(status="DA_CONFERMARE", date_note="data del documento successiva alla data della scheda")
+        self.assertFalse(any(e.startswith("EV-01:") for e in validate(a)), validate(a))
+        a = sample(); ev(a, "EV-01").update(date="2026-03", date_precision="mese")
         self.assertEqual(validate(a), [])
 
     def test_origin_required_and_proposed_only_to_request(self):
         a = sample(); ev(a, "EV-06")["origin"] = None
         self.bad(a, "origin")
         for kw in (dict(state="ricevuto", ref="x.pdf", status="DA_CONFERMARE"), dict(status="DICHIARATO", reference="msg 2026-02-28"),
-                   dict(state="esaminato", ref="x.pdf", date="2026-02-01", examined=True, status="VERIFICATO")):
+                   dict(state="esaminato", ref="x.pdf", date="2026-02-01", date_precision="giorno", examined=True, status="VERIFICATO")):
             a = sample(); ev(a, "EV-06").update(kw)
-            self.bad(a, "non citata dall'utente")
+            self.bad(a, "non citato dall'utente")
 
     def test_not_applicable_evidence_needs_reason(self):
         a = sample(); ev(a, "EV-07").update(status="NON_APPLICABILE", state=None)
@@ -173,9 +191,38 @@ class ValidateReadiness(unittest.TestCase):
         self.assertEqual(validate(a), [])  # 12 senza unità non è un importo
         for txt in ("Ricavi 1,2 mln", "Ricavi 500 EUR", "Crescita del 30%", "Runway di 9 mesi"):
             a = sample(); met(a, "MET-02")["name"] = txt
-            self.bad(a, "le cifre vanno in value")
+            self.bad(a, "vanno in value")
         a = sample(); met(a, "MET-02")["note"] = "Circa 40 mila EUR secondo l'utente"
         self.bad(a, "note")
+
+    def test_projection_rules(self):
+        # stima con ipotesi formulata dall'utente in chat: IPOTESI (esempio MET-04)
+        self.assertEqual(validate(sample()), [])
+        # ipotesi esplicitata in un documento: non IPOTESI
+        a = sample(); a["assumptions"][0].update(source="documento", evidence_ids=["EV-04"])
+        self.bad(a, "IPOTESI solo se l'utente formula in chat")
+        met(a, "MET-04")["status"] = "DICHIARATO"; met(a, "MET-04")["reference"] = "Piano dell'impresa citato dall'utente"
+        self.assertEqual(validate(a), [])
+        # stima senza ipotesi esplicite: DICHIARATO con lacuna che la citi
+        a = sample(); m = met(a, "MET-04"); m.update(status="DICHIARATO", assumption_ids=[], projection=True,
+                                                     reference="Messaggio dell'utente del 2026-02-28")
+        self.bad(a, "senza ipotesi esplicite")
+        a["gaps"].append("MET-04: chiedere le ipotesi della stima")
+        self.assertEqual(validate(a), [])
+        m["projection"] = "si"
+        self.bad(a, "MET-04.projection")
+
+    def test_year_in_name_rejected(self):
+        a = sample(); met(a, "MET-02")["name"] = "Clienti paganti nel 2025"
+        self.bad(a, "vanno in value")
+
+    def test_origin_of_missing_metrics(self):
+        a = sample(); met(a, "MET-03")["reference"] = None
+        self.bad(a, "MET-03.reference")
+        a = sample(); m = met(a, "MET-03"); m["origin"] = "proposto_dalla_skill"
+        self.bad(a, "proposto dalla skill")
+        m["reference"] = None
+        self.assertEqual(validate(a), [])
 
     def test_value_must_be_number_with_unit(self):
         a = sample(); met(a, "MET-02")["value"] = "dodici"
@@ -203,7 +250,7 @@ class ValidateReadiness(unittest.TestCase):
         met(a, "MET-01")["evidence_ids"] = []
         self.bad(a, "almeno 1")
         a = complete(); ev(a, "EV-03").update(state="ricevuto", examined=False, status="DA_CONFERMARE")
-        self.bad(a, "solo evidenze esaminate")
+        self.bad(a, "evidenze esaminate e datate")
         a = complete(); met(a, "MET-01")["evidence_ids"] = ["EV-99"]
         self.bad(a, "presenti in evidence")
 
@@ -217,7 +264,7 @@ class ValidateReadiness(unittest.TestCase):
         a = sample(); met(a, "MET-02")["status"] = "VERIFICATO"
         self.bad(a, "almeno 1")
         met(a, "MET-02")["evidence_ids"] = ["EV-05"]
-        self.bad(a, "solo evidenze esaminate")
+        self.bad(a, "evidenze esaminate e datate")
 
     def test_conflict_needs_two_distinct_examined_and_null_value(self):
         a = sample(); met(a, "MET-01")["evidence_ids"] = ["EV-02"]
@@ -288,37 +335,48 @@ class ValidateReadiness(unittest.TestCase):
             a = complete(); a["context"][f] = None
             self.bad(a, "ignoto")
 
-    def test_complete_requires_known_mandate(self):
+    def test_complete_requires_verified_mandate(self):
         a = complete(); a["context"]["mandate"] = None
-        self.bad(a, "mandato noto")
+        self.bad(a, "mandato non VERIFICATO")
         a = complete(); a["context"]["mandate"]["status"] = "DA_CONFERMARE"; a["context"]["mandate"]["reference"] = "msg 2026-02-28"
-        self.bad(a, "mandato noto")
+        self.bad(a, "mandato non VERIFICATO")
+        # il mandato del soggetto è un fatto: dichiarato in chat non basta per COMPLETO
         a = complete(); a["context"]["mandate"] = {"text": "Mandato dichiarato", "status": "DICHIARATO", "reference": "msg 2026-02-28", "evidence_ids": []}
-        self.assertEqual(validate(a), [])
+        self.bad(a, "mandato non VERIFICATO")
 
     def test_complete_rejected_with_unexamined_or_missing_evidence(self):
         a = complete(); ev(a, "EV-02").update(state="ricevuto", examined=False, status="DA_CONFERMARE")
-        self.bad(a, "non esaminata")
-        a = complete(); ev(a, "EV-02").update(state="mancante", ref=None, date=None, examined=False, status="MANCANTE")
+        self.bad(a, "EV-02 ricevuto/DA_CONFERMARE")
+        a = complete(); ev(a, "EV-02").update(state="mancante", ref=None, date=None, date_precision=None, examined=False,
+                                              status="MANCANTE", reference="msg 2026-02-28")
         self.bad(a, "COMPLETO")
 
-    def test_complete_rejected_with_unverified_metrics_or_uncovered_area(self):
+    def test_complete_rejected_with_unverified_facts_or_uncovered_area(self):
         a = complete(); met(a, "MET-01").update(status="DICHIARATO", evidence_ids=[], reference="msg 2026-02-28")
-        self.bad(a, "servono metriche VERIFICATO")
+        self.bad(a, "MET-01 DICHIARATO")
         a = complete(); a["evidence"] = [x for x in a["evidence"] if x["area"] != "runway"]
-        self.bad(a, "area runway non ha alcuna evidenza esaminata")
+        self.bad(a, "area runway senza evidenze esaminate")
+
+    def test_complete_accepts_declared_choices(self):
+        # importo da raccogliere: scelta dell'impresa, DICHIARATO con riferimento basta
+        a = complete()
+        a["metrics"].append({"id": "MET-02", "area": "fabbisogno", "name": "Importo da raccogliere", "origin": "citato_dall_utente",
+                             "value": 1500000, "unit": "EUR", "period_start": None, "period_end": None, "status": "DICHIARATO",
+                             "evidence_ids": [], "assumption_ids": [], "reference": "Messaggio dell'utente del 2026-02-28",
+                             "reason": None, "note": None})
+        self.assertEqual(validate(a), [])
 
     def test_blocked_outcomes(self):
         self.assertEqual(validate(blocked_data()), [])
         a = blocked_data(); a["outcome"] = "PARZIALE"
-        self.bad(a, "ignoti")
+        self.bad(a, "nessun risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "società e stadio sono noti")
+        self.bad(a, "almeno un risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(a, "incompatibile con evidenze esaminate")
+        self.bad(a, "almeno un risultato")
         for x in a["evidence"]:
             if x["state"] == "esaminato":
-                x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None, ref=x["ref"])
+                x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None, date_precision=None, ref=x["ref"])
         a["metrics"] = [m for m in a["metrics"] if m["status"] not in ("CONFLITTO_FONTI", "DICHIARATO", "IPOTESI")]
         a["assumptions"] = []
         a["gaps"] = ["Esaminare le evidenze ricevute"]; a["pending_decisions"] = []; a["outcome_reason"] = "Nessuna evidenza esaminata"
@@ -326,12 +384,54 @@ class ValidateReadiness(unittest.TestCase):
         b = copy.deepcopy(a); b["metrics"].append({"id": "MET-09", "area": "traction", "name": "Clienti", "origin": "citato_dall_utente", "value": 3, "unit": "clienti",
                                                     "period_start": None, "period_end": None, "status": "DICHIARATO", "evidence_ids": [], "assumption_ids": [],
                                                     "reference": "msg 2026-02-28", "reason": None, "note": None})
-        self.bad(b, "metriche VERIFICATO o DICHIARATO")
+        self.bad(b, "almeno un risultato")
+        # nessuna evidenza citata e non fornita: senza risultati mancano dati che l'utente può dare
         c = copy.deepcopy(a)
         for x in c["evidence"]:
             if x["origin"] == "citato_dall_utente":
-                x["origin"] = "proposto_dalla_skill"; x.update(state="mancante", ref=None, date=None, status="MANCANTE")
-        self.bad(c, "citata dall'utente e non esaminata")
+                x["origin"] = "proposto_dalla_skill"; x.update(state="mancante", ref=None, date=None, date_precision=None,
+                                                              status="MANCANTE", reference=None)
+        self.bad(c, "BLOCCATO_DA_DATI")
+        c["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(c), [])
+
+    # richieste rifiutate, rifiuto puro e domande
+    def test_refused_requests_excluded_from_scan(self):
+        a = sample()
+        a["refused_requests"] = [{"request": "Dammi la probabilità di chiudere il round e dimmi se siamo finanziabili",
+                                  "category": "probabilita", "reason": "La skill non stima probabilità di round",
+                                  "redirect": "Elenco di evidenze con stati e lacune"}]
+        self.assertEqual(validate(a), [])
+        a["refused_requests"][0]["category"] = "boh"
+        self.bad(a, "category")
+        a = sample(); a["refused_requests"] = [{"request": "x", "category": "valutazione", "reason": "y", "redirect": None, "score": 3}]
+        self.bad(a, "chiavi non previste")
+
+    def test_negated_verdict_is_not_a_verdict(self):
+        a = sample(); a["outcome_reason"] = "Nessuna probabilità di round né valutazione: scheda di evidenze con lacune"
+        self.assertEqual(validate(a), [])
+        a = sample(); a["outcome_reason"] = "La probabilità di chiusura è alta"
+        self.bad(a, "giudizio non ammesso")
+
+    def test_refusal_only_minimal_sheet(self):
+        m = {"context": None, "outcome": "BLOCCATO_DA_DATI",
+             "outcome_reason": "Richiesta di valutazione, probabilità di round e garanzia: la skill non le fornisce",
+             "refused_requests": [{"request": "Quanto vale la mia startup?", "category": "valutazione",
+                                   "reason": "La skill non valuta la società", "redirect": "Scheda di evidenze con stati e lacune"}],
+             "questions": ["Vuoi la scheda di readiness? Indica obiettivo del round e documenti disponibili"]}
+        self.assertEqual(validate(m), [])
+        b = copy.deepcopy(m); b["outcome"] = "PARZIALE"
+        self.bad(b, "rifiuto puro")
+        b = copy.deepcopy(m); b["refused_requests"] = []
+        self.bad(b, "non vuoto")
+        b = copy.deepcopy(m); b["metrics"] = []
+        self.bad(b, "chiavi non previste")
+
+    def test_at_most_three_questions(self):
+        a = sample(); a["questions"] = ["a?", "b?", "c?"]
+        self.assertEqual(validate(a), [])
+        a["questions"].append("d?")
+        self.bad(a, "al massimo 3 domande")
 
     # niente valutazioni
     def test_no_valuation_probability_or_verdict(self):

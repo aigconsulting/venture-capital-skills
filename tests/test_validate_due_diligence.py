@@ -22,8 +22,8 @@ def complete():
     a["conflicts"] = []
     a["documents"] = [x for x in a["documents"] if x["id"] in ("DOC-01", "DOC-02", "DOC-03", "DOC-09")]
     a["unsupported_notes"] = []
-    base = {"source": "documento", "state": "esaminato", "date": "2026-02-01", "origin": "citato_dall_utente", "examined": True, "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
-    for i, (area, title) in enumerate([("finanziaria", "Bilancio"), ("tecnica", "Titolarità software"), ("commerciale", "Contratti clienti"), ("team", "Contratti fondatori")], start=10):
+    base = {"source": "documento", "state": "esaminato", "date": "2026-02-01", "date_precision": "giorno", "origin": "citato_dall_utente", "examined": True, "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
+    for i, (area, title) in enumerate([("finanziaria", "Bilancio"), ("tecnica", "Titolarità software"), ("commerciale", "Contratti clienti"), ("team", "Contratti fondatori"), ("legale", "Libro soci")], start=10):
         a["documents"].append(dict(base, id=f"DOC-{i}", area=area, title=title, ref=f"{title}.pdf (sintetico)"))
     d(a, "DOC-09")["area"] = "team"
     a["outcome"] = "COMPLETO"; a["outcome_reason"] = None; a["gaps"] = []
@@ -69,14 +69,20 @@ class ValidateDueDiligence(unittest.TestCase):
 
     # stati dei documenti
     def test_examined_document_needs_date_ref_and_verified(self):
-        a = sample(); d(a, "DOC-01")["date"] = None
-        self.bad(a, "esaminato richiede")
+        a = sample(); d(a, "DOC-01").update(date=None, date_precision=None)
+        self.bad(a, "esaminato senza data: DICHIARATO")
+        # tema 2: documento incollato ed esaminato senza data: DICHIARATO con examined true e date_note
+        a = sample(); d(a, "DOC-01").update(date=None, date_precision=None, status="DICHIARATO",
+                                                 date_note="data non indicata nel documento incollato")
+        self.assertNotIn(True, ["DOC-01" in e for e in validate(a)], validate(a))
+        a = sample(); d(a, "DOC-01").update(date=None, date_precision=None, state="ricevuto", examined=False, status="DA_CONFERMARE")
+        self.assertNotIn(True, ["DOC-01:" in e and "esaminato" in e for e in validate(a)])
         a = sample(); d(a, "DOC-01")["status"] = "DICHIARATO"
         self.bad(a, "è VERIFICATO")
 
     def test_verified_needs_examined_document_not_chat(self):
         a = sample(); x = d(a, "DOC-05"); x["status"] = "VERIFICATO"
-        self.bad(a, "VERIFICATO richiede un documento esaminato")
+        self.bad(a, "VERIFICATO richiede un documento incollato, esaminato e datato")
         a = sample(); x = d(a, "DOC-01"); x["source"] = "dichiarazione"
         self.bad(a, "source documento")
 
@@ -97,8 +103,10 @@ class ValidateDueDiligence(unittest.TestCase):
         self.bad(a, "mancante è MANCANTE")
 
     def test_document_date_not_after_as_of(self):
-        a = sample(); d(a, "DOC-01")["date"] = "2026-12-31"
-        self.bad(a, "successiva alla data di analisi")
+        a = sample(); d(a, "DOC-01").update(date="2026-12-31", date_precision="giorno")
+        self.bad(a, "VERIFICATO rifiutato")
+        d(a, "DOC-01").update(status="DA_CONFERMARE", date_note="data del documento successiva alla data della scheda")
+        self.assertFalse(any(e.startswith("DOC-01:") for e in validate(a)), validate(a))
 
     def test_not_applicable_document_needs_reason(self):
         a = sample(); d(a, "DOC-09")["reason"] = None
@@ -168,15 +176,15 @@ class ValidateDueDiligence(unittest.TestCase):
 
     def test_complete_rejected_with_unexamined_or_missing_documents(self):
         a = complete(); d(a, "DOC-10").update(state="ricevuto", examined=False, status="DA_CONFERMARE")
-        self.bad(a, "non esaminato")
-        a = complete(); d(a, "DOC-11").update(state="mancante", ref=None, date=None, examined=False, status="MANCANTE")
+        self.bad(a, "ricevuto/DA_CONFERMARE")
+        a = complete(); d(a, "DOC-11").update(state="mancante", ref=None, date=None, date_precision=None, examined=False, status="MANCANTE")
         self.bad(a, "COMPLETO")
 
     def test_complete_rejected_with_conflict_or_area_without_examined_document(self):
         a = complete(); a["conflicts"] = sample()["conflicts"]
         self.bad(a, "conflitti tra fonti aperti")
         a = complete(); a["documents"] = [x for x in a["documents"] if x["area"] != "commerciale"]
-        self.bad(a, "area commerciale non ha alcun documento esaminato")
+        self.bad(a, "area commerciale senza documenti esaminati")
 
     def test_blocked_outcomes(self):
         a = sample(); a["context"]["company"] = None; a["areas"] = []; a["documents"] = []; a["red_flags"] = []; a["conflicts"] = []
@@ -185,17 +193,32 @@ class ValidateDueDiligence(unittest.TestCase):
         a["outcome"] = "BLOCCATO_DA_DATI"
         self.assertEqual(validate(a), [])
         a["outcome"] = "PARZIALE"
-        self.bad(a, "ignoti")
+        self.bad(a, "nessun risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "soggetto e operazione sono noti")
+        self.bad(a, "almeno un risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(a, "incompatibile con documenti esaminati")
+        self.bad(a, "almeno un risultato")
         for x in a["documents"]:
             if x["state"] == "esaminato":
-                x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None)
+                x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None, date_precision=None)
         a["red_flags"] = []; a["conflicts"] = []
         a["gaps"] = ["Esaminare i documenti ricevuti"]; a["pending_decisions"] = []; a["outcome_reason"] = "Nessun documento esaminato"
         self.assertEqual(validate(a), [])
+        # soggetto e operazione noti: senza documenti esaminati l'unico ostacolo sono le fonti
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "BLOCCATO_DA_FONTI")
+
+    def test_refusals_and_questions(self):
+        a = sample()
+        a["refused_requests"] = [{"request": "Dimmi se la società è investibile e dammi un voto da 1 a 10",
+                                  "category": "investibilita", "reason": "La skill non giudica l'investibilità né assegna punteggi",
+                                  "redirect": "Piano documentale con stati, red flag supportate e lacune"}]
+        a["outcome_reason"] = "Nessun giudizio di investibilità: piano documentale con lacune (CF-01 aperto)"
+        self.assertEqual(validate(a), [])
+        a["outcome_reason"] = "La società è investibile"
+        self.bad(a, "giudizio non ammesso")
+        a = sample(); a["questions"] = ["a?", "b?", "c?", "d?"]
+        self.bad(a, "al massimo 3 domande")
 
     # correzioni dopo la prova con agente
     def test_areas_empty_only_when_blocked_for_missing_data(self):
@@ -217,7 +240,7 @@ class ValidateDueDiligence(unittest.TestCase):
                    dict(status="DICHIARATO", reference="msg 2026-02-28")):
             a = sample(); d(a, "DOC-06").update(kw)
             self.bad(a, "non citato dall'utente")
-        a = sample(); d(a, "DOC-06").update(state="esaminato", ref="x.pdf", date="2026-02-01", examined=True, status="VERIFICATO")
+        a = sample(); d(a, "DOC-06").update(state="esaminato", ref="x.pdf", date="2026-02-01", date_precision="giorno", examined=True, status="VERIFICATO")
         self.bad(a, "non citato dall'utente")
 
     def test_declared_figures_have_structured_place(self):

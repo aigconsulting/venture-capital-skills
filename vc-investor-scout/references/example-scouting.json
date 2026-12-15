@@ -4,8 +4,14 @@
     "sector": "agrifood tech",
     "geography": "Italia",
     "stage": "seed",
-    "capital_sought": {"amount": 1000000, "currency": "EUR"},
-    "as_of": "2026-03-01"
+    "capital_sought": {
+      "amount": 1000000,
+      "currency": "EUR"
+    },
+    "as_of": "2026-03-01",
+    "refs": {
+      "sector": "«operiamo nell'agrifood tech» (messaggio dell'utente, dato sintetico)"
+    }
   },
   "outcome": "PARZIALE",
   "outcome_reason": "Un solo investitore ha il mandato verificato da fonte esaminata; gli altri sono da verificare",
@@ -14,16 +20,47 @@
       "id": "INV-01",
       "name": "Fondo Demo Uno (dato sintetico)",
       "type": "fondo_vc",
-      "mandate": {"sectors": ["agrifood tech"], "geographies": ["Italia", "Europa"], "stages": ["seed", "pre-seed"], "ticket_min": 500000, "ticket_max": 2000000, "currency": "EUR"},
+      "mandate": {
+        "sectors": [
+          "agrifood tech"
+        ],
+        "geographies": [
+          "Italia",
+          "Europa"
+        ],
+        "stages": [
+          "seed",
+          "pre-seed"
+        ],
+        "ticket_min": 500000,
+        "ticket_max": 2000000,
+        "currency": "EUR",
+        "direct_investment": true
+      },
       "sources": [
-        {"ref": "https://example.org/fondo-demo-uno/strategia (sintetico)", "kind": "sito", "date": "2026-02-20", "examined": true}
+        {
+          "ref": "Pagina strategia del Fondo Demo Uno (sintetico)",
+          "kind": "sito",
+          "date": "2026-02-20",
+          "date_precision": "giorno",
+          "examined": true,
+          "url": "https://example.org/fondo-demo-uno/strategia"
+        }
       ],
-      "fit": {"sector": "si", "geography": "si", "stage": "si", "ticket": "si"},
+      "fit": {
+        "sector": "si",
+        "geography": "si",
+        "stage": "si",
+        "ticket": "si"
+      },
       "fit_overall": "compatibile",
       "portfolio": null,
-      "application_channel": {"url": "https://example.org/fondo-demo-uno/candidature"},
+      "application_channel": {
+        "url": "https://example.org/fondo-demo-uno/candidature"
+      },
       "status": "VERIFICATO",
-      "gaps": []
+      "gaps": [],
+      "type_ref": "«investiamo direttamente in startup seed» (pagina strategia, dato sintetico)"
     },
     {
       "id": "INV-02",
@@ -31,14 +68,36 @@
       "type": "fondo_di_fondi",
       "mandate": null,
       "sources": [
-        {"ref": "Segnalazione dell'utente", "kind": "dichiarazione", "date": null, "examined": false}
+        {
+          "ref": "Segnalazione dell'utente",
+          "kind": "dichiarazione",
+          "date": null,
+          "date_precision": null,
+          "examined": false
+        }
       ],
-      "fit": {"sector": "non_noto", "geography": "non_noto", "stage": "non_noto", "ticket": "non_noto"},
+      "fit": {
+        "sector": "non_noto",
+        "geography": "non_noto",
+        "stage": "non_noto",
+        "ticket": "non_noto"
+      },
       "fit_overall": "non_noto",
       "portfolio": null,
       "application_channel": null,
       "status": "DICHIARATO",
-      "gaps": ["Pagina ufficiale con tesi e ticket", "Verificare se investe direttamente o solo in fondi"]
+      "gaps": [
+        "Pagina ufficiale con tesi e ticket",
+        "Verificare se investe direttamente o solo in fondi"
+      ],
+      "type_ref": "«è un fondo di fondi» (segnalazione dell'utente, dato sintetico)"
     }
-  ]
+  ],
+  "gaps": [
+    "Verificare il mandato di INV-02 su una fonte ufficiale del gestore (sito, regolamento, comunicati)"
+  ],
+  "pending_decisions": [
+    "Scegliere a quali investitori compatibili presentare la candidatura tramite i canali pubblici"
+  ],
+  "questions": null
 }

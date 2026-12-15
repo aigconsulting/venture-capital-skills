@@ -12,9 +12,13 @@ ignoto, documenti non esaminati o mancanti, conflitti aperti; nessun giudizio di
 """
 import json
 import math
+import os
 import re
 import sys
 from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vc_common as C  # noqa: E402
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -22,6 +26,13 @@ STATUSES = {
 }
 OUTCOMES = {"COMPLETO", "PARZIALE", "BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"}
 AREAS = ("legale", "finanziaria", "tecnica", "commerciale", "team")
+# perimetro documentale minimo prima di COMPLETO (tema 9), riconosciuto dal titolo
+MIN_DOCS = {
+    "legale": (("statuto o atto costitutivo", re.compile(r"statut|atto costitutiv|costitutiv", re.I)),
+               ("visura o estratto del registro delle imprese", re.compile(r"visura|registro delle imprese", re.I)),
+               ("libro soci, libri sociali o cap table", re.compile(r"libr[oi] soci|libri sociali|cap ?table|compagine", re.I))),
+    "finanziaria": (("bilancio", re.compile(r"bilanci", re.I)),),
+}
 DOC_STATES = {"ricevuto", "esaminato", "mancante"}
 SOURCES = {"documento", "dichiarazione"}
 PRIORITIES = {"alta", "media", "bassa"}
@@ -64,24 +75,6 @@ def _text_list(v):
     return isinstance(v, list) and bool(v) and all(_text(x) for x in v)
 
 
-def _walk(node, path, errors):
-    if isinstance(node, dict):
-        for k, v in node.items():
-            if k in FORBIDDEN_KEYS:
-                errors.append(f"{path}.{k}: campo non ammesso (nessun giudizio di investibilità, punteggio, parere o garanzia)")
-            _walk(v, f"{path}.{k}", errors)
-    elif isinstance(node, list):
-        for i, v in enumerate(node):
-            _walk(v, f"{path}[{i}]", errors)
-    elif isinstance(node, str):
-        if node.strip().lower() in PLACEHOLDERS:
-            errors.append(f"{path}: segnaposto non ammesso (usare null se il dato non è fornito)")
-        elif VERDICT_RE.search(node):
-            errors.append(f"{path}: giudizio di investibilità non ammesso")
-    elif isinstance(node, float) and not math.isfinite(node):
-        errors.append(f"{path}: numero non finito")
-
-
 def _priority(tag, obj, errors):
     p, ps = obj.get("priority"), obj.get("priority_status")
     if p is None and ps is None:
@@ -95,30 +88,29 @@ def _priority(tag, obj, errors):
 
 
 def validate(doc):
-    errors = []
     if not isinstance(doc, dict):
         return ["radice: deve essere un oggetto"]
-    _walk(doc, "$", errors)
+    if C.is_refusal_only(doc):
+        return C.validate_refusal_only(doc)
+    errors = []
+    C.scan(doc, errors, FORBIDDEN_KEYS, VERDICT_RE, "nessun giudizio di investibilità, punteggio, parere o garanzia")
+    C.check_refused(doc, errors)
+    C.check_questions(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
         errors.append("context: mancante")
         ctx = {}
-    for f in ("company", "jurisdiction", "transaction_type", "stage"):
-        if not _text_or_null(ctx.get(f)):
-            errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    C.check_context_text(ctx, ("company", "jurisdiction", "transaction_type", "stage"), errors)
+    cp_name = C.check_counterparty(ctx, errors)
+    if cp_name and isinstance(ctx.get("transaction_type"), str) and cp_name.lower() in ctx["transaction_type"].lower():
+        errors.append("context.transaction_type: solo il tipo di operazione; il soggetto (investitore, fondo) va in context.counterparty")
     as_of = ctx.get("as_of")
     if not _full_date(as_of):
         errors.append("context.as_of: data ISO richiesta")
+    as_of_d = C.as_of_date(ctx)
 
     outcome = doc.get("outcome")
-    if outcome not in OUTCOMES:
-        errors.append(f"outcome: uno tra {sorted(OUTCOMES)}")
-    elif outcome != "COMPLETO":
-        if not _text(doc.get("outcome_reason")):
-            errors.append("outcome_reason: motivo richiesto per un esito non COMPLETO")
-        if not _text_list(doc.get("gaps")):
-            errors.append("gaps: lacune e verifiche richieste per un esito non COMPLETO")
     subject_unknown = ctx.get("company") is None or ctx.get("transaction_type") is None
 
     # aree
@@ -168,62 +160,19 @@ def validate(doc):
             errors.append(f"{tag}.area: area non applicabile, nessun documento richiesto")
         if not _text(d.get("title")):
             errors.append(f"{tag}.title: richiesto")
-        if d.get("source") not in SOURCES:
-            errors.append(f"{tag}.source: uno tra {sorted(SOURCES)}")
-        status, state = d.get("status"), d.get("state")
-        if status not in STATUSES:
-            errors.append(f"{tag}.status: fuori dal vocabolario comune")
-        if d.get("date") is not None and not _full_date(d.get("date")):
-            errors.append(f"{tag}.date: data ISO oppure null")
-        elif _full_date(d.get("date")) and _full_date(as_of) and d["date"] > as_of:
-            errors.append(f"{tag}.date: successiva alla data di analisi")
-        if not isinstance(d.get("examined"), bool):
-            errors.append(f"{tag}.examined: true o false")
-        if not _text_or_null(d.get("ref")) or not _text_or_null(d.get("reference")):
-            errors.append(f"{tag}: ref e reference testo oppure null")
         _priority(tag, d, errors)
-        if d.get("origin") not in ORIGINS:
-            errors.append(f"{tag}.origin: uno tra {sorted(ORIGINS)} (citato dall'utente oppure documento proposto da richiedere)")
-        elif d["origin"] == "proposto_dalla_skill" and (status not in ("MANCANTE", "NON_APPLICABILE") or state not in ("mancante", None) or d.get("examined") is not False):
-            errors.append(f"{tag}: un documento non citato dall'utente (proposto_dalla_skill) è solo da richiedere: state mancante, status MANCANTE, mai ricevuto, esaminato o dichiarato")
+        C.check_document(d, tag, errors, as_of_d)
 
-        if status == "NON_APPLICABILE":
-            if state is not None or d.get("examined") is True or not _text(d.get("reason")):
-                errors.append(f"{tag}: NON_APPLICABILE richiede state null, examined false e reason")
-            continue
-        if state not in DOC_STATES:
-            errors.append(f"{tag}.state: uno tra {sorted(DOC_STATES)} (null solo con NON_APPLICABILE)")
-            continue
-        if state == "esaminato":
-            if d.get("source") != "documento" or d.get("examined") is not True or not _text(d.get("ref")) or not _full_date(d.get("date")):
-                errors.append(f"{tag}: esaminato richiede source documento, examined true, ref e data ISO")
-            if status != "VERIFICATO":
-                errors.append(f"{tag}: un documento esaminato e datato è VERIFICATO")
-        else:
-            if d.get("examined") is True:
-                errors.append(f"{tag}: examined true solo con state esaminato")
-            if status == "VERIFICATO":
-                errors.append(f"{tag}: VERIFICATO richiede un documento esaminato e datato (una dichiarazione in chat non basta)")
-        if state == "ricevuto":
-            if d.get("source") != "documento" or not _text(d.get("ref")):
-                errors.append(f"{tag}: ricevuto richiede source documento e ref del file")
-            if status != "DA_CONFERMARE":
-                errors.append(f"{tag}: ricevuto ma non ancora esaminato è DA_CONFERMARE")
-        if state == "mancante":
-            if d.get("ref") is not None or d.get("date") is not None:
-                errors.append(f"{tag}: mancante non ha ref né data (null)")
-            if status not in ("MANCANTE", "DICHIARATO", "NON_VERIFICABILE"):
-                errors.append(f"{tag}: mancante è MANCANTE, DICHIARATO (citato dall'utente, non fornito) o NON_VERIFICABILE")
-            if status == "DICHIARATO" and not _text(d.get("reference")):
-                errors.append(f"{tag}.reference: DICHIARATO richiede un riferimento (messaggio e data)")
+    # dati di contesto mai dedotti: giurisdizione dalle parole dell'utente o da un documento esaminato (tema 8)
+    C.check_context_refs(ctx, ("jurisdiction",), errors, {i for i, d in docs.items() if C.examined(d)})
 
     def examined_ids(ids, tag, label):
         ok = isinstance(ids, list) and ids and all(isinstance(x, str) and x in docs for x in ids) and len(set(ids)) == len(ids)
         if not ok:
             errors.append(f"{tag}.document_ids: {label}")
             return None
-        if any(docs[x].get("state") != "esaminato" or docs[x].get("status") != "VERIFICATO" for x in ids):
-            errors.append(f"{tag}.document_ids: solo documenti esaminati e datati (state esaminato)")
+        if any(not C.examined(docs[x]) for x in ids):
+            errors.append(f"{tag}.document_ids: solo documenti esaminati (state esaminato, contenuto letto in sessione)")
             return None
         return ids
 
@@ -246,9 +195,11 @@ def validate(doc):
             errors.append(f"{tag}.area: una tra {list(AREAS)}")
         if not _text(r.get("description")):
             errors.append(f"{tag}.description: richiesta")
-        examined_ids(r.get("document_ids"), tag, "red flag solo se supportata da almeno un documento esaminato (id presenti in documents)")
-        if r.get("status") != "VERIFICATO":
-            errors.append(f"{tag}.status: VERIFICATO (la red flag deriva da un documento esaminato); senza documento è una nota IPOTESI/DICHIARATO")
+        rids = examined_ids(r.get("document_ids"), tag, "red flag solo se supportata da almeno un documento esaminato (id presenti in documents)")
+        want = "VERIFICATO" if rids and any(C.verified(docs[x]) for x in rids) else "DICHIARATO"
+        if rids and r.get("status") != want:
+            errors.append(f"{tag}.status: {want} (VERIFICATO se un documento esaminato e datato la mostra; DICHIARATO se il "
+                          "documento esaminato è senza data); senza documento esaminato è una nota, non una red flag")
         if r.get("priority") is None:
             errors.append(f"{tag}.priority: priorità PROPOSTA richiesta")
         _priority(tag, r, errors)
@@ -292,6 +243,7 @@ def validate(doc):
             errors.append(f"{tag}.status: uno tra {sorted(NOTE_STATUSES)} (non è una red flag senza documento esaminato)")
         if not _text(x.get("reference")):
             errors.append(f"{tag}.reference: riferimento richiesto (messaggio e data)")
+        C.check_attenuated(x, tag, errors)
         figs = x.get("figures")
         if figs is not None:
             if not isinstance(figs, list) or not figs:
@@ -318,47 +270,31 @@ def validate(doc):
             if ref_id not in known:
                 errors.append(f"{ref_id}: citato in outcome_reason, gaps o pending_decisions ma non presente nella scheda")
 
-    # coerenza esito
-    n_exam = sum(1 for d in docs.values() if d.get("state") == "esaminato")
-    if outcome == "BLOCCATO_DA_DATI" and not subject_unknown:
-        errors.append("BLOCCATO_DA_DATI non ammesso se soggetto e operazione sono noti (usare PARZIALE o BLOCCATO_DA_FONTI)")
-    if subject_unknown and outcome in ("PARZIALE", "COMPLETO", "BLOCCATO_DA_FONTI"):
-        errors.append("società o tipo di operazione ignoti: l'esito è BLOCCATO_DA_DATI")
-    if outcome == "BLOCCATO_DA_FONTI" and n_exam:
-        errors.append("BLOCCATO_DA_FONTI incompatibile con documenti esaminati (usare PARZIALE)")
-    if outcome in ("BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI") and (rl or cl):
-        errors.append("esito bloccato: nessuna red flag né conflitto senza documenti esaminati sufficienti")
-    if outcome == "COMPLETO":
-        if ctx.get("jurisdiction") is None:
-            errors.append("COMPLETO incompatibile con giurisdizione ignota")
-        if not any(v for v in applicable.values()):
-            errors.append("COMPLETO richiede almeno un'area applicabile")
-        if cl:
-            errors.append("COMPLETO incompatibile con conflitti tra fonti aperti")
-        for name, ok in applicable.items():
-            if ok and not any(d.get("area") == name and d.get("state") == "esaminato" for d in docs.values()):
-                errors.append(f"COMPLETO: l'area {name} non ha alcun documento esaminato")
-        for did, d in docs.items():
-            if d.get("status") != "NON_APPLICABILE" and d.get("state") != "esaminato":
-                errors.append(f"COMPLETO: {did} non esaminato (stato {d.get('state')})")
+    # esito (regola unica del contratto, sezione «Esiti»): il risultato è almeno un documento esaminato; con soggetto e
+    # operazione noti l'unico ostacolo a un risultato sono i documenti (le fonti)
+    has_result = any(d.get("state") == "esaminato" for d in docs.values())
+    gaps = []
+    if subject_unknown:
+        gaps.append("società o tipo di operazione ignoti")
+    if ctx.get("jurisdiction") is None:
+        gaps.append("giurisdizione ignota")
+    if not any(v for v in applicable.values()):
+        gaps.append("nessuna area applicabile")
+    if cl:
+        gaps.append("conflitti tra fonti aperti")
+    for name, ok in applicable.items():
+        if ok and not any(d.get("area") == name and d.get("state") == "esaminato" for d in docs.values()):
+            gaps.append(f"area {name} senza documenti esaminati")
+    for did, d in docs.items():
+        if d.get("status") not in ("VERIFICATO", "NON_APPLICABILE"):
+            gaps.append(f"{did} {d.get('state')}/{d.get('status')}")
+    if not subject_unknown:
+        gaps += C.check_min_documents(list(docs.values()), applicable, MIN_DOCS, errors)
+    C.check_outcome(doc, errors, has_result and not subject_unknown, subject_unknown, not subject_unknown, gaps)
     return errors
 
 
-def main(argv):
-    if len(argv) != 2:
-        print("uso: validate_due_diligence.py <piano.json>", file=sys.stderr)
-        return 2
-    try:
-        with open(argv[1], encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"FAIL: {exc}")
-        return 1
-    errors = validate(doc)
-    for e in errors:
-        print("ERRORE:", e)
-    print("PASS" if not errors else f"FAIL: {len(errors)} errori")
-    return 1 if errors else 0
+main = C.main_for(validate, "validate_due_diligence.py <piano.json>")
 
 
 if __name__ == "__main__":

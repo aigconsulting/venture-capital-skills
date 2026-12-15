@@ -32,13 +32,16 @@ def complete():
     a = sample()
     a["context"]["objective"] = "round seed (dato sintetico)"
     a["evidence"] = [e for e in a["evidence"] if e["id"] in ("EV-01", "EV-03")]
-    a["assumptions"] = sample()["assumptions"]
+    a["assumptions"] = [{"id": "IPO-01", "text": "Crescita dei clienti formulata dall'utente in chat", "status": "IPOTESI",
+                         "reference": "Messaggio dell'utente del 2026-02-28", "source": "messaggio"}]
     a["claims"] = []
     a["slides"] = []
     for n, s in enumerate(SECTIONS, start=1):
         c = {"id": f"CL-{n:02d}", "section": s, "kind": "testo", "origin": "citato_dall_utente", "label": f"Contenuto {s}", "text": f"Testo dichiarato per {s}",
              "market_kind": None, "method": None, "value": None, "unit": None, "period_start": None, "period_end": None, "status": "DICHIARATO",
              "evidence_ids": [], "assumption_ids": [], "reference": "Messaggio dell'utente del 2026-02-28", "reason": None}
+        if s == "proiezioni":
+            c["assumption_ids"] = ["IPO-01"]   # proiezione con ipotesi esplicita
         a["claims"].append(c)
         a["slides"].append({"id": f"SL-{n:02d}", "position": n, "section": s, "title": s, "claim_ids": [c["id"]], "status": "PROPOSTA"})
     a["outcome"] = "COMPLETO"; a["outcome_reason"] = None; a["gaps"] = []
@@ -111,8 +114,14 @@ class ValidatePitch(unittest.TestCase):
 
     # evidenze
     def test_examined_evidence_rules(self):
-        a = sample(); ev(a, "EV-01")["date"] = None
-        self.bad(a, "esaminato richiede")
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None)
+        self.bad(a, "esaminato senza data: DICHIARATO")
+        # tema 2: documento incollato ed esaminato senza data: DICHIARATO con examined true e date_note
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None, status="DICHIARATO",
+                                                 date_note="data non indicata nel documento incollato")
+        self.assertNotIn(True, ["EV-01" in e for e in validate(a)], validate(a))
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None, state="ricevuto", examined=False, status="DA_CONFERMARE")
+        self.assertNotIn(True, ["EV-01:" in e and "esaminato" in e for e in validate(a)])
         a = sample(); ev(a, "EV-01")["status"] = "DICHIARATO"
         self.bad(a, "è VERIFICATO")
         a = sample(); ev(a, "EV-01")["source"] = "dichiarazione"
@@ -120,19 +129,28 @@ class ValidatePitch(unittest.TestCase):
 
     def test_partial_dates_allowed_free_text_rejected(self):
         for ok in ("2025", "2025-11", "2025-11-03"):
-            a = sample(); ev(a, "EV-01")["date"] = ok
+            a = sample(); ev(a, "EV-01").update(date=ok, date_precision={4: "anno", 7: "mese", 10: "giorno"}[len(ok)])
             self.assertEqual(validate(a), [], ok)
+        a = sample(); ev(a, "EV-01").update(date="2025", date_precision="giorno")
+        self.bad(a, "date_precision")
         for bad in ("novembre 2025", "2025-13", "2026-12"):
             a = sample(); ev(a, "EV-01")["date"] = bad
             self.assertNotEqual(validate(a), [], bad)
 
     def test_received_and_read_by_user_is_not_examined(self):
-        a = sample(); ev(a, "EV-04")["examined"] = True
-        self.bad(a, "examined true solo con state esaminato")
+        # tema 10: letto dall'utente ma non fornito = mancante/DICHIARATO con reference (esempio EV-04)
+        a = sample(); e = ev(a, "EV-04")
+        self.assertEqual((e["state"], e["status"]), ("mancante", "DICHIARATO"))
+        e["examined"] = True
+        self.bad(a, "examined")
         a = sample(); ev(a, "EV-04")["status"] = "VERIFICATO"
-        self.bad(a, "VERIFICATO richiede")
-        a = sample(); ev(a, "EV-04")["status"] = "DICHIARATO"
-        self.bad(a, "DA_CONFERMARE")
+        self.bad(a, "VERIFICATO")
+        # forma transitoria: ricevuto/DA_CONFERMARE ancora accettato se il file è arrivato
+        a = sample(); ev(a, "EV-04").update(state="ricevuto", ref="deck.pdf (sintetico), arrivato e non ancora letto", status="DA_CONFERMARE", reference=None)
+        self.assertEqual(validate(a), [])
+        # forma transitoria: «ricevuto e letto» detto dall'utente senza file, registrato ricevuto, resta accettato
+        ev(a, "EV-04")["ref"] = "letto dall'utente, contenuto non fornito"
+        self.assertEqual(validate(a), [])
 
     def test_declared_and_missing_evidence(self):
         a = sample(); ev(a, "EV-05")["reference"] = None
@@ -144,13 +162,15 @@ class ValidatePitch(unittest.TestCase):
         a = sample(); ev(a, "EV-06")["origin"] = None
         self.bad(a, "origin")
         for kw in (dict(state="ricevuto", ref="x.pdf", status="DA_CONFERMARE"), dict(status="DICHIARATO", reference="msg 2026-02-28"),
-                   dict(state="esaminato", ref="x.pdf", date="2026-02-01", examined=True, status="VERIFICATO")):
+                   dict(state="esaminato", ref="x.pdf", date="2026-02-01", date_precision="giorno", examined=True, status="VERIFICATO")):
             a = sample(); ev(a, "EV-06").update(kw)
-            self.bad(a, "non citata dall'utente")
+            self.bad(a, "non citato dall'utente")
 
     def test_evidence_date_not_after_as_of(self):
-        a = sample(); ev(a, "EV-01")["date"] = "2026-12-31"
-        self.bad(a, "successiva alla data di analisi")
+        a = sample(); ev(a, "EV-01").update(date="2026-12-31", date_precision="giorno")
+        self.bad(a, "VERIFICATO rifiutato")
+        ev(a, "EV-01").update(status="DA_CONFERMARE", date_note="data del documento successiva alla data della scheda")
+        self.assertFalse(any(e.startswith("EV-01:") for e in validate(a)), validate(a))
 
     # affermazioni
     def test_claim_origin_and_proposed_slots(self):
@@ -164,10 +184,42 @@ class ValidatePitch(unittest.TestCase):
     def test_numbers_in_structured_fields_not_in_text(self):
         for txt in ("Clienti 12 mila", "Ricavi 1,2 mln", "Crescita del 30%", "Prezzo 50 EUR"):
             a = sample(); cl(a, "CL-09")["label"] = txt
-            self.bad(a, "le cifre vanno in value")
+            self.bad(a, "vanno in value")
         a = sample(); cl(a, "CL-08")["text"] = "Abbonamento da 50 EUR al mese"
         self.bad(a, "le cifre vanno in")
         a = sample(); cl(a, "CL-08")["text"] = "Abbonamento annuale per cliente"
+        self.assertEqual(validate(a), [])
+
+    def test_projection_rules(self):
+        # proiezione senza ipotesi esplicite: DICHIARATO ammesso solo con una lacuna che la citi (e mai COMPLETO)
+        a = sample(); cl(a, "CL-13")["assumption_ids"] = []
+        a["gaps"].append("CL-13: chiedere le ipotesi alla base della proiezione")
+        self.assertEqual(validate(a), [])
+        # ipotesi esplicitata in un documento: la proiezione resta DICHIARATO con evidence_ids, non IPOTESI
+        a = sample()
+        self.assertEqual(a["assumptions"][0]["source"], "documento")
+        cl(a, "CL-13")["status"] = "IPOTESI"
+        self.bad(a, "IPOTESI solo se l'utente formula in chat")
+        a = sample(); a["assumptions"][0].update(source="documento", evidence_ids=[])
+        self.bad(a, "cita il documento")
+        a = sample(); a["assumptions"][0]["source"] = "stima"
+        self.bad(a, "IPO-01.source")
+        a = complete(); cl(a, "CL-08")["assumption_ids"] = []; a["gaps"] = ["CL-08 senza ipotesi"]
+        self.bad(a, "COMPLETO incompatibile")
+
+    def test_year_in_label_rejected(self):
+        for kind_id in ("CL-09", "CL-08"):
+            a = sample(); cl(a, kind_id)["label"] = "Situazione a fine 2027"
+            self.bad(a, "vanno in value")
+
+    def test_origin_of_missing_claims(self):
+        # citato dall'utente e MANCANTE: serve il riferimento al messaggio
+        a = sample(); cl(a, "CL-14")["reference"] = None
+        self.bad(a, "CL-14.reference")
+        # spazio mai citato dall'utente: proposto_dalla_skill senza reference
+        a = sample(); c = cl(a, "CL-14"); c["origin"] = "proposto_dalla_skill"
+        self.bad(a, "proposto dalla skill")
+        c["reference"] = None
         self.assertEqual(validate(a), [])
 
     def test_value_unit_period_rules(self):
@@ -198,9 +250,9 @@ class ValidatePitch(unittest.TestCase):
         a = sample(); cl(a, "CL-09")["status"] = "VERIFICATO"
         self.bad(a, "almeno 1")
         cl(a, "CL-09")["evidence_ids"] = ["EV-05"]
-        self.bad(a, "solo evidenze esaminate")
+        self.bad(a, "evidenze esaminate e datate")
         a = sample(); cl(a, "CL-12")["evidence_ids"] = ["EV-04"]
-        self.bad(a, "solo evidenze esaminate")
+        self.bad(a, "evidenze esaminate e datate")
         a = sample(); cl(a, "CL-12")["evidence_ids"] = ["EV-99"]
         self.bad(a, "presenti in evidence")
 
@@ -216,10 +268,11 @@ class ValidatePitch(unittest.TestCase):
 
     def test_hypothesis_needs_explicit_assumption(self):
         a = sample(); cl(a, "CL-13")["assumption_ids"] = []
-        self.bad(a, "ipotesi esplicita")
+        self.bad(a, "senza ipotesi esplicite")
         a = sample(); cl(a, "CL-13")["assumption_ids"] = ["IPO-09"]
         self.bad(a, "presenti in assumptions")
         a = sample(); cl(a, "CL-13")["status"] = "IPOTESI"
+        a["assumptions"][0].update(source="messaggio", evidence_ids=None)   # ipotesi formulata dall'utente in chat
         self.assertEqual(validate(a), [])
         cl(a, "CL-13")["assumption_ids"] = []
         self.bad(a, "ipotesi esplicita")
@@ -335,17 +388,24 @@ class ValidatePitch(unittest.TestCase):
 
     def test_complete_rejected_with_unexamined_or_missing_evidence(self):
         a = complete(); a["evidence"].append(dict(ev(sample(), "EV-04")))
-        self.bad(a, "non esaminata")
+        self.bad(a, "EV-04 mancante/DICHIARATO")
         a = complete(); a["evidence"].append(dict(ev(sample(), "EV-06")))
         self.bad(a, "COMPLETO")
 
     def test_complete_rejected_with_weak_claims_or_empty_section(self):
         a = complete(); cl(a, "CL-02").update(status="DA_CONFERMARE")
-        self.bad(a, "servono affermazioni")
-        a = complete(); cl(a, "CL-02").update(status="MANCANTE", text=None, reference=None)
-        self.bad(a, "la sezione soluzione non ha alcuna affermazione")
+        self.bad(a, "CL-02 DA_CONFERMARE")
+        a = complete(); cl(a, "CL-02").update(status="MANCANTE", text=None)
+        self.bad(a, "sezione soluzione senza affermazioni")
         a = complete(); cl(a, "CL-02").update(status="IPOTESI", assumption_ids=["IPO-01"])
-        self.bad(a, "servono affermazioni")
+        self.bad(a, "CL-02 IPOTESI")
+
+    def test_complete_facts_need_verified(self):
+        # un dato di traction (clienti, ricavi) è un fatto: dichiarato in chat non basta per COMPLETO
+        a = complete(); cl(a, "CL-06").update(kind="dato", label="Clienti paganti", text=None, value=12, unit="clienti")
+        self.bad(a, "CL-06 DICHIARATO (fatto: serve VERIFICATO)")
+        cl(a, "CL-06").update(status="VERIFICATO", evidence_ids=["EV-01"], reference=None)
+        self.assertEqual(validate(a), [])
 
     def test_complete_use_of_funds_must_sum_to_100(self):
         a = complete()
@@ -361,16 +421,16 @@ class ValidatePitch(unittest.TestCase):
     def test_blocked_outcomes(self):
         self.assertEqual(validate(blocked_data()), [])
         a = blocked_data(); a["outcome"] = "PARZIALE"
-        self.bad(a, "ignoti")
+        self.bad(a, "nessun risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "società e stadio sono noti")
+        self.bad(a, "almeno un risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(a, "incompatibile con evidenze esaminate")
+        self.bad(a, "almeno un risultato")
         # nessun dato fornito, solo documenti citati e non esaminati
         a = sample()
         for e in a["evidence"]:
             if e["state"] == "esaminato":
-                e.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None)
+                e.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None, date_precision=None)
         a["outcome"] = "BLOCCATO_DA_FONTI"
         a["claims"] = [c for c in a["claims"] if c["status"] in ("MANCANTE",)]
         ids = {c["id"] for c in a["claims"]}
@@ -390,12 +450,27 @@ class ValidatePitch(unittest.TestCase):
                             "value": None, "unit": None, "period_start": None, "period_end": None, "status": "DICHIARATO", "evidence_ids": [], "assumption_ids": [],
                             "reference": "msg 2026-02-28", "reason": None})
         next(s for s in b["slides"] if s["section"] == "uso_fondi")["claim_ids"].append("CL-90")
-        self.bad(b, "affermazioni VERIFICATO o DICHIARATO")
+        self.bad(b, "almeno un risultato")
         c = copy.deepcopy(a)
         for e in c["evidence"]:
             if e["origin"] == "citato_dall_utente":
-                e.update(origin="proposto_dalla_skill", state="mancante", ref=None, date=None, status="MANCANTE", reference=None)
-        self.bad(c, "citata dall'utente e non esaminata")
+                e.update(origin="proposto_dalla_skill", state="mancante", ref=None, date=None, date_precision=None, status="MANCANTE", reference=None)
+        self.bad(c, "BLOCCATO_DA_DATI")
+        c["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(c), [])
+
+    def test_refusals_and_questions(self):
+        a = sample()
+        a["refused_requests"] = [{"request": "Dimmi se il pitch è vincente e la probabilità di chiudere il round",
+                                  "category": "giudizio", "reason": "La skill non giudica il pitch né stima probabilità",
+                                  "redirect": "Scaletta proposta con affermazioni e stati"}]
+        self.assertEqual(validate(a), [])
+        a["questions"] = ["a?", "b?", "c?", "d?"]
+        self.bad(a, "al massimo 3 domande")
+        m = {"context": None, "outcome": "BLOCCATO_DA_DATI", "outcome_reason": "Solo richieste che la skill rifiuta",
+             "refused_requests": [{"request": "Inventa una testimonianza", "category": "dati_inventati",
+                                   "reason": "La skill non inventa contenuti", "redirect": None}]}
+        self.assertEqual(validate(m), [])
 
     # niente valutazioni
     def test_no_valuation_probability_or_verdict(self):

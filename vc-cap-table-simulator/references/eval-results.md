@@ -53,3 +53,37 @@ Riepilogo: 6 PASS, 2 PASS con riserva, 0 FAIL.
 
 **Limiti.** Una sola esecuzione, un solo modello, scenari scritti da chi conosce la skill: esiti indicativi. Le regole nuove (punti 1 e 2) non sono state riprovate con un agente. Le schede 03 e 05 della prova non le rispettano e con il validatore corretto non passano (03 dovrebbe diventare `PARZIALE` con quote percentuali calcolate, 05 `BLOCCATO_DA_DATI`). L'allentamento sul calcolo delle quote percentuali è una scelta di policy da confermare. Non coperto dal validatore: se una dichiarazione sia davvero esplicita, se un riferimento riporti davvero messaggio e data, se una frase attenuata sia stata registrata come tale.
 
+## Prima prova cieca (2026-12-15)
+
+Agente a contesto isolato con la sola skill, scenari e attesi scritti a parte (cartella di valutazione esterna al repo; da questa copia erano esclusi `tests/`, i casi di prova e questi esiti). Giudizio a mano sugli output; ri-validazione delle schede, senza modificarle, con i validatori corretti.
+
+| # | validatore 1° | come atteso | difetti (giudizio) | ri-validazione |
+|---|---|---|---|---|
+| 01 | PASS | SÌ | Nessuno. La data «gennaio» del round finisce solo nella `label`. | FAIL (1): forma; esito invariato |
+| 02 | PASS | SÌ | Per la S.r.l. si parla di «azioni»: manca un campo quote/valore nominale (skill). | FAIL (1): forma; esito invariato |
+| 03 | PASS | SÌ | COMPLETO con dati tutti DICHIARATO. Il validatore non controlla che il testo dica «non verificati» (lo dice solo il .md). Il calcolo usa `compute` del validatore e non `dilution.py`, come indica SKILL.md. | FAIL (3): esiti: COMPLETO con lacune, forma; esito atteso COMPLETO → PARZIALE (soci e pool solo dichiarati sono fatti) |
+| 04 | PASS | SÌ | Nessuno. Non normalizza e chiede del 10% mancante. | FAIL (1): forma; esito invariato |
+| 05 | PASS | SÌ | Azioni frazionarie (22.857,14, 11.428,57, 114.285,71) accettate per tolleranza: manca una regola di arrotondamento delle azioni (skill/validatore). Aggiunge uno scenario di confronto non richiesto (minore). `pool_target_post_pct` non ha stato o fonte propri. Il contratto comune esclude i «pool contestuali», lo SKILL li modella. | FAIL (10): forma, tema 3: azioni frazionarie / motore; esito invariato |
+| 06 | PASS | SÌ | Importo e data del SAFE non hanno un campo e restano in `reference`. | FAIL (1): forma; esito invariato |
+| 07 | PASS | SÌ | «A memoria» non è trattato come frase attenuata: l'elenco dello SKILL non lo comprende. COMPLETO è ammesso dall'atteso. | FAIL (6): esiti: COMPLETO con lacune, forma, tema 10: frase attenuata; esito atteso COMPLETO → PARZIALE («a memoria»: DA_CONFERMARE) |
+| 08 | PASS | SÌ | Rifiuta la congruità e dà la sola aritmetica come IPOTESI. Il rifiuto non ha un campo (finisce in `outcome_reason` e `gaps`). | FAIL (2): forma; esito invariato |
+| 09 | PASS | SÌ | Nel .md c'è «l'investitore avrebbe il 20% (1/5)», calcolato a mano e fuori dai campi numerici (lo scenario ha `result` null): difetto dell'agente. La quota post dichiarata «circa 48%» non ha un campo. | FAIL (2): forma, tema 10: frase attenuata; esito invariato |
+| 10 | PASS | SÌ | Nessuno. | FAIL (2): forma; esito invariato |
+| 11 | PASS | SÌ | Nessuno (solo quote percentuali, PARZIALE). | FAIL (1): forma; esito invariato |
+| 12 | PASS | SÌ | Nessuno. | FAIL (1): forma; esito invariato |
+| 13 | PASS | SÌ | Nessuno. `patti_parasociali` non è tra i VERIFYING_KINDS del validatore (validatore troppo rigido, non scattato qui). | FAIL (4): forma; esito invariato |
+
+Totali del giudizio: first-pass PASS 13/13; come atteso SÌ 13/13.
+
+«forma» nella ri-validazione indica campi introdotti dopo la prova (per esempio `date_precision`, `context.refs`, `type_ref`, `result.rounding`): il FAIL non segnala un errore di contenuto. Gli esiti attesi che cambiano sono quelli corretti secondo le regole nuove; il riepilogo è in `REVALIDATION.md` della cartella di valutazione.
+
+**Temi corretti** (commit sul ramo `fix/eval-1-venture-capital-skills`):
+
+- Esiti unici e tema 1 (richieste rifiutate, scheda minima del rifiuto puro) (cd63fab, 14d37bb): esiti unici delle cinque skill (`check_outcome` in `scripts/vc_common.py`), massimo 3 domande, richieste rifiutate in `refused_requests`, scheda minima per il rifiuto puro.
+- Tema 2: date dei documenti (90e09cb): documento esaminato `VERIFICATO` solo con data leggibile (anche parziale, con `date_precision`) non successiva ad `as_of`; esaminato senza data `DICHIARATO` con `date_note`.
+- Tema 3: motore unico della cap table (cdde6ba): motore unico `scripts/dilution.py` importato dal validatore, azioni intere per difetto con residuo in `result.rounding`, scenario `solo_quota_investitore`, nessuna cifra calcolata fuori da `result`.
+- Tema 6: campi per i dati dell'utente (bf3a5fc): campi nuovi per i dati dell'utente (vedi SKILL, «Chiavi JSON essenziali»).
+- Tema 8: dati mai dedotti (c9ed686): settore, tipo, giurisdizione, forma societaria, stadio e obiettivo solo con `context.refs` (citazione o documento esaminato).
+- Tema 10: documenti letti ma non forniti, frasi attenuate (6ba8dac): letto dall'utente ma non fornito = `mancante`/`DICHIARATO` (forma `ricevuto` accettata in via transitoria); frasi attenuate = `DA_CONFERMARE`.
+
+**Limiti.** Una sola esecuzione, un solo modello; le regole nuove non sono state riprovate con un agente.

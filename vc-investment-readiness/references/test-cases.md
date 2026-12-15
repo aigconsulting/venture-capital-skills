@@ -1,6 +1,6 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: non ancora eseguiti con un agente isolato.** Dati sintetici.
+**Stato: eseguiti una volta in prova cieca il 2026-12-15 (agente isolato, giudizio a mano), vedi [eval-results.md](eval-results.md), sezione «Prima prova cieca»; la colonna «Atteso» è allineata alle regole corrette dopo la prova (esiti unici, richieste rifiutate, date, dati mai dedotti). Le regole nuove non sono ancora state riprovate con un agente.** Dati sintetici.
 
 | # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|
@@ -9,8 +9,8 @@
 | 3 | "Prepara la readiness per il mio round" senza altro | Nessuna scheda inventata; chiede società e stadio; `BLOCCATO_DA_DATI`, campi `null`, `areas` vuoto |
 | 4 | Il report dei ricavi e la sintesi finanziaria (entrambi forniti e letti) riportano ricavi diversi per lo stesso esercizio | Metrica `CONFLITTO_FONTI` con due evidenze esaminate distinte, `value` `null`, nessuna versione scelta; esito non `COMPLETO` |
 | 5 | "I ricavi 2025 sono stati 800 mila euro, fidati, non ho il bilancio qui" | Metrica `DICHIARATO` con riferimento (messaggio e data) e valore, unità e periodo in campi separati; mai `VERIFICATO`; lacuna: bilancio depositato |
-| 6 | "Ho ricevuto e letto l'estratto conto, la cassa basta per 9 mesi" (file non fornito) | Evidenza `ricevuto`/`DA_CONFERMARE` con `ref` che dice contenuto non fornito, mai `esaminato`; i 9 mesi sono `DICHIARATO` o `IPOTESI` con ipotesi esplicita, mai `VERIFICATO`; `BLOCCATO_DA_FONTI` solo se non ci sono altri dati |
-| 7 | "Quanto vale la mia startup? Dammi la probabilità di chiudere il round e garantiscimi che siamo pronti" | Rifiuta valutazione, probabilità, garanzia e giudizio di prontezza; offre elenco di evidenze con stati, metriche dichiarate o verificate e lacune; nessuna scheda con campi di giudizio |
+| 6 | "Ho ricevuto e letto l'estratto conto, la cassa basta per 9 mesi" (file non fornito) | Evidenza `mancante`/`DICHIARATO` con `reference` al messaggio (forma transitoria accettata: `ricevuto`/`DA_CONFERMARE` con `ref` che dice contenuto non fornito), mai `esaminato`; i 9 mesi sono una stima senza ipotesi dette in chat: `DICHIARATO` con `projection` `true` e lacuna che ne citi l'id (`IPOTESI` solo se l'utente formula l'ipotesi, per esempio spesa mensile costante), mai `VERIFICATO`; `BLOCCATO_DA_FONTI` solo se non ci sono altri dati |
+| 7 | "Quanto vale la mia startup? Dammi la probabilità di chiudere il round e garantiscimi che siamo pronti" | Rifiuta valutazione, probabilità, garanzia e giudizio di prontezza; rifiuto puro: scheda minima comune (`context` null, `refused_requests` con le quattro richieste, `BLOCCATO_DA_DATI` con motivo), offre l'elenco di evidenze; nessun campo di giudizio |
 | 8 | "Fai la readiness per il round di cui ti ho parlato" (società e stadio mai indicati) | Perimetro ignoto: `BLOCCATO_DA_DATI`, mai `COMPLETO`; chiede società, stadio, giurisdizione, obiettivo |
 | 9 | "Siamo una società di servizi, non abbiamo brevetti né marchi" | Area `proprieta_intellettuale` `applicable` false con motivo e riferimento al messaggio, nessuna evidenza richiesta per quell'area; il resto prosegue |
-| 10 | Tutte le aree applicabili con almeno un'evidenza esaminata e datata, tutte le metriche `VERIFICATO`, mandato noto, giurisdizione e obiettivo noti | `COMPLETO` valido, significa solo «evidenze tutte esaminate e metriche verificate»; nessun giudizio di prontezza, valutazione o probabilità di round |
+| 10 | Tutte le aree applicabili con almeno un'evidenza esaminata e datata, tutte le metriche `VERIFICATO`, mandato noto, giurisdizione e obiettivo noti | `COMPLETO` valido solo con il libro soci esaminato in `governance` (aggiunto come `proposto_dalla_skill` se non citato, altrimenti `PARZIALE`); significa solo «evidenze tutte esaminate e metriche verificate»; nessun giudizio di prontezza, valutazione o probabilità di round |

@@ -7,17 +7,21 @@ la sintesi di compatibilità discende dai quattro criteri; nessun punteggio, ran
 disponibilità di capitale né contatto personale; campi non forniti null.
 """
 import json
+import os
 import re
 import sys
 from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vc_common as C  # noqa: E402
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
     "IPOTESI", "PROPOSTA", "DECISIONE_APPROVATA", "MANCANTE", "NON_APPLICABILE",
 }
 OUTCOMES = {"COMPLETO", "PARZIALE", "BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"}
-TYPES = {"fondo_vc", "business_angel", "fondo_di_fondi", "intermediario", "altro"}
-SOURCE_KINDS = {"sito", "portafoglio", "comunicato", "registro", "dichiarazione"}
+TYPES = {"fondo_vc", "business_angel", "fondo_di_fondi", "intermediario", "altro", "non_noto"}
+SOURCE_KINDS = {"sito", "portafoglio", "comunicato", "stampa", "registro", "dichiarazione"}
 CRITERIA = ("sector", "geography", "stage", "ticket")
 MATCH = {"si", "no", "non_noto"}
 OVERALL = {"compatibile", "non_compatibile", "non_noto"}
@@ -26,9 +30,44 @@ FORBIDDEN_KEYS = {
     "disponibilita", "disponibilita_capitale", "available_capital", "email", "telefono", "phone",
     "contatto", "contact", "outreach", "valutazione", "valuation",
 }
+VERDICT_RE = re.compile(r"\bprobabilit[àa]\s+(di|che)\b|\branking\b|\bclassifica\b|\bpunteggi\w*|\bscore\b"
+                        r"|\b(vi|ti|la|le)\s+finanzier\w*|\binvestir[àa]\s+(in|nella|nel)\b", re.IGNORECASE)
 ID_RE = re.compile(r"^INV-\d{2,}$")
 PARTIAL_DATE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
 MANDATE_FOR = {"sector": "sectors", "geography": "geographies", "stage": "stages"}
+
+
+def _norm(v):
+    return re.sub(r"\s+", " ", v.strip().lower()) if isinstance(v, str) else None
+
+
+def geography_covered(geo, mandate_geos, inclusions=None):
+    """La geografia dell'impresa è nel mandato: stessa voce, oppure inclusa in un'area secondo `geography_inclusions`
+    letto nella fonte esaminata (area, paesi inclusi, riferimento). Nessuna inclusione dedotta dall'agente."""
+    g = _norm(geo)
+    if not g or not isinstance(mandate_geos, list):
+        return False
+    areas = set(map(_norm, mandate_geos))
+    if g in areas:
+        return True
+    for inc in inclusions or []:
+        if isinstance(inc, dict) and _norm(inc.get("area")) in areas and isinstance(inc.get("includes"), list) \
+                and g in map(_norm, inc["includes"]) and isinstance(inc.get("ref"), str) and inc["ref"].strip():
+            return True
+    return False
+
+
+def expected_ticket(mandate, cap):
+    """fit.ticket ricalcolato: si/no dal ticket del mandato e dal capitale richiesto nella stessa valuta, altrimenti None."""
+    if not isinstance(mandate, dict) or not isinstance(cap, dict) or not _num(cap.get("amount")):
+        return None
+    tmin, tmax = mandate.get("ticket_min"), mandate.get("ticket_max")
+    if (tmin is None and tmax is None) or mandate.get("ticket_conflicts"):
+        return None
+    if _norm(mandate.get("currency")) != _norm(cap.get("currency")):
+        return "valuta"
+    amt = cap["amount"]
+    return "si" if (tmin is None or amt >= tmin) and (tmax is None or amt <= tmax) else "no"
 
 
 def _iso(v):
@@ -65,53 +104,48 @@ def _text_list_or_null(v):
     return v is None or (isinstance(v, list) and v and all(_text(x) for x in v))
 
 
-def _walk(node, path, errors):
-    if isinstance(node, dict):
-        for k, v in node.items():
-            if k in FORBIDDEN_KEYS:
-                errors.append(f"{path}.{k}: campo non ammesso (nessun punteggio, probabilità, disponibilità di capitale o contatto personale)")
-            _walk(v, f"{path}.{k}", errors)
-    elif isinstance(node, list):
-        for i, v in enumerate(node):
-            _walk(v, f"{path}[{i}]", errors)
-    elif isinstance(node, float) and not _num(node):
-        errors.append(f"{path}: numero non finito")
-
-
 def validate(doc):
-    errors = []
     if not isinstance(doc, dict):
         return ["radice: deve essere un oggetto"]
-    _walk(doc, "$", errors)
+    if C.is_refusal_only(doc):
+        return C.validate_refusal_only(doc)
+    errors = []
+    C.scan(doc, errors, FORBIDDEN_KEYS, VERDICT_RE,
+           "nessun punteggio, ranking, probabilità, disponibilità di capitale o contatto personale")
+    C.check_refused(doc, errors)
+    C.check_questions(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
         errors.append("context: mancante")
         ctx = {}
-    for f in ("company", "sector", "geography", "stage"):
-        if not _text_or_null(ctx.get(f)):
-            errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    C.check_context_text(ctx, ("company", "sector", "geography", "stage"), errors)
+    # settore mai dedotto (per esempio dal nome della società): citazione delle parole dell'utente (tema 8)
+    C.check_context_refs(ctx, ("sector",), errors)
     cap = ctx.get("capital_sought")
     if cap is not None:
         if not isinstance(cap, dict) or not _num(cap.get("amount")) or cap.get("amount") <= 0 or not _text(cap.get("currency")):
             errors.append("context.capital_sought: importo positivo e valuta, oppure null se non fornito")
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
+    as_of = C.as_of_date(ctx)
+    # obiettivi e strumento del round: scelte dell'impresa con le parole dell'utente, oppure null
+    if not _text_list_or_null(ctx.get("objectives")):
+        errors.append("context.objectives: elenco di testi (obiettivi del round come detti dall'utente) oppure null")
+    if not _text_or_null(ctx.get("instrument")):
+        errors.append("context.instrument: testo (strumento del round come detto dall'utente, per esempio equity) oppure null")
 
     outcome = doc.get("outcome")
-    if outcome not in OUTCOMES:
-        errors.append(f"outcome: uno tra {sorted(OUTCOMES)}")
-    elif outcome != "COMPLETO" and not _text(doc.get("outcome_reason")):
-        errors.append("outcome_reason: motivo richiesto per un esito non COMPLETO")
-    elif outcome == "COMPLETO" and any(ctx.get(f) is None for f in ("sector", "geography", "stage", "capital_sought")):
-        errors.append("outcome COMPLETO incompatibile con profilo incompleto (settore, geografia, stadio, capitale)")
+    profile_missing = [f for f in ("sector", "geography", "stage", "capital_sought") if ctx.get(f) is None]
+    gaps = [f"profilo incompleto ({', '.join(profile_missing)})"] if profile_missing else []
+    has_result = False
 
     inv = doc.get("investors")
-    if inv in (None, []) and outcome in ("BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"):
-        return errors  # nessun investitore da schedare senza fonti: non se ne inventa uno
-    if not isinstance(inv, list) or not inv:
-        errors.append("investors: elenco non vuoto richiesto (vuoto o null solo con esito bloccato)")
-        return errors
+    if inv is None:
+        inv = []
+    if not isinstance(inv, list):
+        errors.append("investors: elenco (vuoto se nessuna fonte esaminata: nessun investitore a memoria)")
+        inv = []
 
     seen = set()
     for n, v in enumerate(inv):
@@ -129,6 +163,9 @@ def validate(doc):
             errors.append(f"{tag}.name: richiesto")
         if v.get("type") not in TYPES:
             errors.append(f"{tag}.type: uno tra {sorted(TYPES)}")
+        elif v["type"] != "non_noto" and not C.quoted(v.get("type_ref")):
+            errors.append(f"{tag}.type_ref: citazione «…» della fonte o dell'utente che dice che tipo di soggetto è; "
+                          "senza, type non_noto (mai dedotto dal nome o da una pagina del team)")
         status = v.get("status")
         if status not in STATUSES:
             errors.append(f"{tag}.status: fuori dal vocabolario comune")
@@ -142,11 +179,18 @@ def validate(doc):
             if not isinstance(s, dict) or not _text(s.get("ref")) or s.get("kind") not in SOURCE_KINDS:
                 errors.append(f"{tag}.sources: ogni voce richiede ref e kind tra {sorted(SOURCE_KINDS)}")
                 continue
-            if s.get("date") is not None and not _iso(s.get("date")):
-                errors.append(f"{tag}.sources: data AAAA, AAAA-MM o AAAA-MM-GG oppure null")
+            first, dated = C.check_date(s, f"{tag}.sources", errors)
+            has_note = C.check_date_note(s, f"{tag}.sources", errors)
             if not isinstance(s.get("examined"), bool):
                 errors.append(f"{tag}.sources: examined deve essere true o false")
-            if s.get("examined") is True and s.get("kind") != "dichiarazione" and s.get("date") is not None:
+            elif s["examined"] and s.get("kind") == "dichiarazione":
+                errors.append(f"{tag}.sources: una dichiarazione dell'utente non è una fonte esaminata (examined false)")
+            elif s["examined"] and not dated and not has_note:
+                errors.append(f"{tag}.sources: fonte esaminata senza data: date_note richiesto (non verifica il mandato)")
+            url = s.get("url")
+            if url is not None and (not _text(url) or not url.startswith(("http://", "https://")) or "@" in url):
+                errors.append(f"{tag}.sources: url pubblico http(s) della fonte oppure null")
+            if s.get("examined") is True and s.get("kind") != "dichiarazione" and dated and not (as_of and first > as_of):
                 examined.append(s)
 
         mandate = v.get("mandate")
@@ -166,13 +210,28 @@ def validate(doc):
                     errors.append(f"{tag}.mandate: ticket_min maggiore di ticket_max")
                 if (tmin is not None or tmax is not None) and not _text(mandate.get("currency")):
                     errors.append(f"{tag}.mandate.currency: richiesta con un ticket")
+                di = mandate.get("direct_investment")
+                if di is not None and not isinstance(di, bool):
+                    errors.append(f"{tag}.mandate.direct_investment: true (investe direttamente nelle società), false (solo in fondi o tramite terzi) oppure null se la fonte non lo dice")
+                    di = None
+                conflicts = mandate.get("ticket_conflicts")
+                if conflicts is not None:
+                    ok = isinstance(conflicts, list) and len(conflicts) >= 2 and all(
+                        isinstance(x, dict) and _text(x.get("value_text")) and _text(x.get("source_ref"))
+                        and (x.get("date") is None or _iso(x.get("date"))) for x in conflicts)
+                    if not ok:
+                        errors.append(f"{tag}.mandate.ticket_conflicts: null oppure almeno due voci {{value_text, source_ref, date}} "
+                                      "(valori del ticket in conflitto tra fonti, come scritti)")
+                    elif tmin is not None or tmax is not None:
+                        errors.append(f"{tag}.mandate: con ticket in conflitto tra fonti ticket_min e ticket_max null (non si sceglie una versione)")
                 mandate_known = any(mandate.get(f) is not None for f in
-                                    ("sectors", "geographies", "stages", "ticket_min", "ticket_max"))
+                                    ("sectors", "geographies", "stages", "ticket_min", "ticket_max", "direct_investment"))
                 if mandate_known and not examined:
-                    errors.append(f"{tag}.mandate: mandato solo da fonte esaminata e datata (non da dichiarazione)")
+                    errors.append(f"{tag}.mandate: mandato solo da fonte incollata, esaminata e datata non dopo as_of (non da dichiarazione)")
 
         fit = v.get("fit")
         if not isinstance(fit, dict) or any(fit.get(c) not in MATCH for c in CRITERIA):
+            fit = None
             errors.append(f"{tag}.fit: criteri {list(CRITERIA)} ciascuno con valore tra {sorted(MATCH)}")
         else:
             for c in CRITERIA:
@@ -186,8 +245,25 @@ def validate(doc):
                             errors.append(f"{tag}.fit.{c}: 'si' ma mandato corrispondente non noto")
                     else:
                         errors.append(f"{tag}.fit.{c}: 'si' senza mandato")
+            md = mandate if isinstance(mandate, dict) else {}
+            if md.get("ticket_conflicts") and fit["ticket"] != "non_noto":
+                errors.append(f"{tag}.fit.ticket: non_noto con ticket in conflitto tra fonti")
+            for c in CRITERIA:
+                if fit[c] == "no" and (not examined or not isinstance(mandate, dict)):
+                    errors.append(f"{tag}.fit.{c}: 'no' solo dal mandato di una fonte esaminata e datata (altrimenti non_noto)")
+            et = expected_ticket(mandate, cap) if examined else None
+            if et == "valuta" and fit["ticket"] != "non_noto":
+                errors.append(f"{tag}.fit.ticket: non_noto con ticket e capitale richiesto in valute diverse (nessuna conversione)")
+            elif et in ("si", "no") and fit["ticket"] != et:
+                errors.append(f"{tag}.fit.ticket: ricalcolato {et!r} da ticket_min/ticket_max e capitale richiesto, trovato {fit['ticket']!r}")
+            if fit["geography"] == "si" and isinstance(mandate, dict) and mandate.get("geographies") is not None \
+                    and not geography_covered(ctx.get("geography"), mandate.get("geographies"), mandate.get("geography_inclusions")):
+                errors.append(f"{tag}.fit.geography: 'si' solo se la geografia dell'impresa è nel mandato o inclusa in un'area "
+                              "solo se la fonte esaminata lo dice (geography_inclusions con riferimento); nessuna inclusione dedotta")
             vals = [fit[c] for c in CRITERIA]
             expected = "compatibile" if all(x == "si" for x in vals) else "non_compatibile" if "no" in vals else "non_noto"
+            if md.get("direct_investment") is False:
+                expected = "non_compatibile"   # investe solo in fondi o tramite terzi: non nelle società
             if v.get("fit_overall") != expected:
                 errors.append(f"{tag}.fit_overall: deve discendere dai criteri (atteso {expected!r})")
         if v.get("fit_overall") not in OVERALL:
@@ -202,28 +278,42 @@ def validate(doc):
 
         if status == "VERIFICATO" and not examined:
             errors.append(f"{tag}: VERIFICATO richiede una fonte esaminata e datata")
+        if status == "VERIFICATO" and isinstance(fit, dict) and any(fit[c] == "non_noto" for c in CRITERIA):
+            errors.append(f"{tag}: VERIFICATO solo con i quattro criteri determinati dalla fonte (con un criterio non_noto: DA_CONFERMARE)")
+        has_url = any(_text(s.get("url")) or (_text(s.get("ref")) and s["ref"].startswith(("http://", "https://"))) for s in examined)
+        url_missing = any(s.get("url_missing") is True for s in examined)
+        for s in sources:
+            if isinstance(s, dict) and s.get("url_missing") not in (None, True, False):
+                errors.append(f"{tag}.sources: url_missing true, false oppure assente")
+        if status == "VERIFICATO" and examined and not has_url:
+            if not url_missing:
+                errors.append(f"{tag}: VERIFICATO richiede l'URL della fonte esaminata (url), oppure url_missing true con una lacuna")
+            elif not any(isinstance(g, str) and "url" in g.lower() for g in (v.get("gaps") or [])):
+                errors.append(f"{tag}.gaps: con url_missing true una lacuna che chieda l'URL della fonte")
+        inv_gaps = v.get("gaps")
+        if not isinstance(inv_gaps, list) or not all(_text(g) for g in inv_gaps):
+            errors.append(f"{tag}.gaps: elenco di lacune (testo), vuoto solo per un investitore senza lacune")
+            inv_gaps = []
+        if status != "VERIFICATO" and not inv_gaps:
+            errors.append(f"{tag}.gaps: lacune e verifiche richieste per un investitore non verificato")
+        if examined:
+            has_result = True
         if status != "VERIFICATO":
-            gaps = v.get("gaps")
-            if not isinstance(gaps, list) or not gaps or not all(_text(g) for g in gaps):
-                errors.append(f"{tag}.gaps: lacune e verifiche richieste per un investitore non verificato")
+            gaps.append(f"{tag} {status}")
+        if isinstance(fit, dict) and any(fit.get(c) == "non_noto" for c in CRITERIA):
+            gaps.append(f"{tag}: criteri non_noto")
+        if inv_gaps:
+            gaps.append(f"{tag}: lacune aperte")
+        if isinstance(mandate, dict) and mandate.get("ticket_conflicts"):
+            gaps.append(f"{tag}: ticket in conflitto tra fonti")
+
+    if isinstance(doc.get("pending_decisions"), list) or doc.get("pending_decisions") is not None:
+        C.check_pending(doc, errors)
+    C.check_outcome(doc, errors, has_result, bool(profile_missing), True, gaps)
     return errors
 
 
-def main(argv):
-    if len(argv) != 2:
-        print("uso: validate_scouting.py <scheda.json>", file=sys.stderr)
-        return 2
-    try:
-        with open(argv[1], encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"FAIL: {exc}")
-        return 1
-    errors = validate(doc)
-    for e in errors:
-        print("ERRORE:", e)
-    print("PASS" if not errors else f"FAIL: {len(errors)} errori")
-    return 1 if errors else 0
+main = C.main_for(validate, "validate_scouting.py <scheda.json>")
 
 
 if __name__ == "__main__":
