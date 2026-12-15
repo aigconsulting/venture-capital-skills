@@ -2,15 +2,20 @@
   "context": {
     "company": "Startup Demo S.r.l. (dato sintetico)",
     "jurisdiction": "Italia",
-    "stage": "seed (dichiarato dall'utente)",
-    "objective": "round seed (dato sintetico)",
+    "stage": "seed",
+    "objective": "round seed",
     "mandate": {
       "text": "Mandato di un fondo target: stadio seed, settore software (dato sintetico)",
       "status": "DICHIARATO",
       "reference": "Messaggio dell'utente del 2026-02-28; la tesi del fondo non è stata esaminata",
       "evidence_ids": []
     },
-    "as_of": "2026-03-01"
+    "as_of": "2026-03-01",
+    "refs": {
+      "jurisdiction": "«società con sede in Italia» (messaggio dell'utente del 2026-02-28, dato sintetico)",
+      "stage": "«stiamo preparando il round seed» (messaggio dell'utente del 2026-02-28)",
+      "objective": "«stiamo preparando il round seed» (messaggio dell'utente del 2026-02-28)"
+    }
   },
   "outcome": "PARZIALE",
   "outcome_reason": "Esaminata solo la documentazione sulla titolarità del marchio; ricavi e cassa sono dichiarati o in conflitto, il resto è da richiedere",

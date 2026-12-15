@@ -11,6 +11,8 @@
 
 Corrispondenza stato-documento: `esaminato` = `VERIFICATO` (documento esaminato e datato) o `DICHIARATO` con `date_note` (esaminato senza data); `ricevuto` = `DA_CONFERMARE`; `mancante` = `MANCANTE`, `DICHIARATO` (con riferimento) o `NON_VERIFICABILE`; non pertinente = `NON_APPLICABILE`.
 
+Giurisdizione con `context.refs.jurisdiction` (citazione «…» o id del documento esaminato), mai dedotta da una città.
+
 Regole di forma: campo non fornito `null`, mai segnaposto né 0; `VERIFICATO` solo con documento esaminato e datato, una dichiarazione in chat è al massimo `DICHIARATO` con riferimento; red flag solo con documento esaminato; `CONFLITTO_FONTI` solo con due documenti esaminati distinti e `value` `null`; priorità `PROPOSTA`; `COMPLETO` solo con società, operazione e giurisdizione note, tutti i documenti esaminati e nessun conflitto; nessun giudizio di investibilità, punteggio, parere o garanzia.
 
 Validatore dalla radice del repository: `python3 scripts/validate_due_diligence.py <piano.json>`.

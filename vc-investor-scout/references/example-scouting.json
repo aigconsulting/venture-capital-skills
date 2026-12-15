@@ -8,7 +8,10 @@
       "amount": 1000000,
       "currency": "EUR"
     },
-    "as_of": "2026-03-01"
+    "as_of": "2026-03-01",
+    "refs": {
+      "sector": "«operiamo nell'agrifood tech» (messaggio dell'utente, dato sintetico)"
+    }
   },
   "outcome": "PARZIALE",
   "outcome_reason": "Un solo investitore ha il mandato verificato da fonte esaminata; gli altri sono da verificare",
@@ -56,7 +59,8 @@
         "url": "https://example.org/fondo-demo-uno/candidature"
       },
       "status": "VERIFICATO",
-      "gaps": []
+      "gaps": [],
+      "type_ref": "«investiamo direttamente in startup seed» (pagina strategia, dato sintetico)"
     },
     {
       "id": "INV-02",
@@ -85,7 +89,8 @@
       "gaps": [
         "Pagina ufficiale con tesi e ticket",
         "Verificare se investe direttamente o solo in fondi"
-      ]
+      ],
+      "type_ref": "«è un fondo di fondi» (segnalazione dell'utente, dato sintetico)"
     }
   ],
   "gaps": [

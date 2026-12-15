@@ -4,7 +4,10 @@
     "jurisdiction": "Italia",
     "transaction_type": "round equity primario (dato sintetico)",
     "stage": null,
-    "as_of": "2026-03-01"
+    "as_of": "2026-03-01",
+    "refs": {
+      "jurisdiction": "«la società ha sede legale in Italia» (messaggio dell'utente, dato sintetico)"
+    }
   },
   "outcome": "PARZIALE",
   "outcome_reason": "Documenti esaminati solo per l'area legale; le altre aree hanno documenti ricevuti non esaminati o mancanti, e c'è un conflitto fra due fonti da chiarire",

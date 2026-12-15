@@ -201,6 +201,9 @@ def validate(doc):
             return None
         return ids
 
+    # dati di contesto mai dedotti (tema 8): giurisdizione, stadio e obiettivo dalle parole dell'utente o da un'evidenza esaminata
+    C.check_context_refs(ctx, ("jurisdiction", "stage", "objective"), errors, {i for i, d in evs.items() if C.examined(d)})
+
     # ipotesi
     assumptions = C.check_assumptions(doc.get("assumptions"), errors, evs)
 

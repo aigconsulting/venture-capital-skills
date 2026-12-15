@@ -35,6 +35,9 @@ Regola unica di documenti, evidenze e fonti (`check_document` e `check_date` in 
 - **Mancante** (non fornito): `MANCANTE`, `DICHIARATO` con `reference` (l'utente lo cita o dice che esiste; `date` solo come dichiarata) o `NON_VERIFICABILE`.
 - Una dichiarazione in chat non è mai `VERIFICATO`.
 
+## Dati mai dedotti
+Settore, tipo di investitore, giurisdizione, forma societaria, stadio e obiettivo vengono solo dalle parole dell'utente o da un documento esaminato, con un riferimento: `context.refs.<campo>` con la citazione «…» che contiene il valore, oppure l'id del documento esaminato (`check_context_refs` in `scripts/vc_common.py`); per il tipo di investitore `type_ref` con la citazione. Mai la giurisdizione da una città, il settore dal nome della società, il tipo da una pagina del team. Senza riferimento il campo è `null` (`MANCANTE`) con una domanda. Un campo di contesto non contiene frasi che descrivono il dato ignoto («non indicato»): è `null` con il motivo nelle lacune.
+
 ## Simulazione equity primaria semplice
 Motore unico: `scripts/dilution.py` (`simulate`, `compute`, `compute_pct`, `investor_only`), usato dalla skill e importato dal validatore della cap table; nessun calcolo a mano.
 

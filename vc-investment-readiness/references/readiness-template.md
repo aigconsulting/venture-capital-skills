@@ -10,6 +10,8 @@
 
 Corrispondenza stato-evidenza: `esaminato` = `VERIFICATO` (datata) o `DICHIARATO` con `date_note` (senza data); `ricevuto` = `DA_CONFERMARE`; `mancante` = `MANCANTE`, `DICHIARATO` (con riferimento) o `NON_VERIFICABILE`; non pertinente = `NON_APPLICABILE`.
 
+Giurisdizione, stadio e obiettivo con `context.refs` (citazione «…» o id dell'evidenza esaminata), mai dedotti.
+
 Regole di forma: campo non fornito `null`, mai segnaposto né 0; `VERIFICATO` solo con evidenza esaminata e datata, una dichiarazione in chat è al massimo `DICHIARATO` con riferimento; valore, unità, periodo e fonte in campi separati; `CONFLITTO_FONTI` solo con due evidenze esaminate distinte e `value` `null`; `IPOTESI` solo con ipotesi esplicite; `COMPLETO` solo con società, stadio, giurisdizione, obiettivo e mandato noti, evidenze tutte esaminate e metriche tutte verificate; nessuna valutazione, stima di valutazione, probabilità di round, punteggio, parere o garanzia.
 
 Validatore dalla radice del repository: `python3 scripts/validate_readiness.py <scheda.json>`.

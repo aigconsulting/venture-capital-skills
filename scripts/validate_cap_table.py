@@ -160,9 +160,17 @@ def validate(doc):
     if not isinstance(ctx, dict):
         errors.append("context: mancante")
         ctx = {}
-    for f in ("company", "currency"):
-        if not _text_or_null(ctx.get(f)):
-            errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    C.check_context_text(ctx, ("company", "currency", "legal_form"), errors)
+    unit = ctx.get("capital_unit")
+    if unit not in (None, "azioni", "quote"):
+        errors.append("context.capital_unit: azioni, quote oppure null")
+    lf = ctx.get("legal_form")
+    if isinstance(lf, str):
+        lfn = re.sub(r"[\s.]", "", lf.lower())
+        if ("srl" in lfn or "responsabilitàlimitata" in lfn) and unit == "azioni":
+            errors.append("context.capital_unit: una S.r.l. ha quote, non azioni (shares = unità di quota nominale, prezzo per unità)")
+        if ("spa" in lfn or "perazioni" in lfn) and unit == "quote":
+            errors.append("context.capital_unit: una S.p.A. ha azioni, non quote")
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
     as_of_d = C.as_of_date(ctx)
@@ -195,6 +203,9 @@ def validate(doc):
         d["_dated_ok"] = bool(dated and not (as_of_d and first > as_of_d))
         if d.get("kind") == "dichiarazione" and d.get("examined") is True:
             errors.append(f"{d['id']}: una dichiarazione in chat non è un documento esaminato (examined false)")
+
+    # forma societaria mai dedotta (tema 8): dalle parole dell'utente o da un documento esaminato
+    C.check_context_refs(ctx, ("legal_form",), errors, {i for i, d in docs.items() if d.get("examined") is True})
 
     # soci
     shares, holders_ok = {}, True

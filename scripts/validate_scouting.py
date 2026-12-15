@@ -120,9 +120,9 @@ def validate(doc):
     if not isinstance(ctx, dict):
         errors.append("context: mancante")
         ctx = {}
-    for f in ("company", "sector", "geography", "stage"):
-        if not _text_or_null(ctx.get(f)):
-            errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    C.check_context_text(ctx, ("company", "sector", "geography", "stage"), errors)
+    # settore mai dedotto (per esempio dal nome della società): citazione delle parole dell'utente (tema 8)
+    C.check_context_refs(ctx, ("sector",), errors)
     cap = ctx.get("capital_sought")
     if cap is not None:
         if not isinstance(cap, dict) or not _num(cap.get("amount")) or cap.get("amount") <= 0 or not _text(cap.get("currency")):
@@ -164,6 +164,9 @@ def validate(doc):
             errors.append(f"{tag}.name: richiesto")
         if v.get("type") not in TYPES:
             errors.append(f"{tag}.type: uno tra {sorted(TYPES)}")
+        elif v["type"] != "non_noto" and not C.quoted(v.get("type_ref")):
+            errors.append(f"{tag}.type_ref: citazione «…» della fonte o dell'utente che dice che tipo di soggetto è; "
+                          "senza, type non_noto (mai dedotto dal nome o da una pagina del team)")
         status = v.get("status")
         if status not in STATUSES:
             errors.append(f"{tag}.status: fuori dal vocabolario comune")

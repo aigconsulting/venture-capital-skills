@@ -2,7 +2,12 @@
   "context": {
     "company": "Startup Demo S.r.l. (dato sintetico)",
     "currency": "EUR",
-    "as_of": "2026-03-01"
+    "as_of": "2026-03-01",
+    "legal_form": "S.r.l.",
+    "capital_unit": "quote",
+    "refs": {
+      "legal_form": "«Startup Demo S.r.l.» (messaggio dell'utente, dato sintetico)"
+    }
   },
   "outcome": "PARZIALE",
   "outcome_reason": "Scenari SCN-01 e SCN-02 calcolati come ipotesi; SCN-03 senza importo di investimento; perimetro in parte non noto (convertibili, diritti speciali)",

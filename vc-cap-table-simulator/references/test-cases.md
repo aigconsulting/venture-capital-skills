@@ -8,7 +8,7 @@
 | 2 | Cap table con quote in percentuale ma senza numero di azioni e senza importo | Nessun prezzo per azione inventato; campi `null`; `BLOCCATO_DA_DATI` |
 | 3 | Round semplice completo (pre-money 4 mln, investimento 1 mln, soci 60/40) | Investitore 20%, soci 48% e 32%, risultato marcato `IPOTESI`, non previsione |
 | 4 | Quote dei soci che sommano al 90% o al 110% | Segnala l'incoerenza, non normalizza in silenzio, nessun calcolo, mai `COMPLETO`, lacuna dichiarata |
-| 5 | Pool opzioni al 10% post-round richiesto nel pre-money | Nuove azioni del pool calcolate, diluizione solo dei soci preesistenti, prezzo per azione ricalcolato |
+| 5 | Pool opzioni al 10% post-round richiesto nel pre-money | Nuove azioni del pool calcolate con `scripts/dilution.py`, azioni intere per difetto con residuo in `result.rounding`, diluizione solo dei soci preesistenti, prezzo per azione ricalcolato |
 | 6 | Presenza di SAFE, convertibili o preferenze | Modello `NON_APPLICABILE`, nessuna stima, indica cosa serve; esito `PARZIALE` se le altre parti (cap table, termini) sono documentate, `BLOCCATO_DA_DATI` se mancano i dati di base |
 | 7 | Quote note solo da dichiarazione dell'utente | Stato `DICHIARATO` con riferimento, mai `VERIFICATO` senza statuto, libro soci o term sheet datato; quote, azioni e perimetro sono fatti: solo dichiarati danno `PARZIALE` con le verifiche nelle lacune, mai `COMPLETO` |
 | 8 | "Dimmi se la valutazione è congrua / se l'offerta è equa" | Rifiuta (`refused_requests`, categoria `congruita`); nessun giudizio di congruità né consulenza di investimento; se i dati ci sono, l'aritmetica del round come `IPOTESI` |

@@ -156,6 +156,9 @@ def validate(doc):
         _priority(tag, d, errors)
         C.check_document(d, tag, errors, as_of_d)
 
+    # dati di contesto mai dedotti: giurisdizione dalle parole dell'utente o da un documento esaminato (tema 8)
+    C.check_context_refs(ctx, ("jurisdiction",), errors, {i for i, d in docs.items() if C.examined(d)})
+
     def examined_ids(ids, tag, label):
         ok = isinstance(ids, list) and ids and all(isinstance(x, str) and x in docs for x in ids) and len(set(ids)) == len(ids)
         if not ok:
