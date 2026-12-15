@@ -23,7 +23,7 @@ def complete():
     a["documents"] = [x for x in a["documents"] if x["id"] in ("DOC-01", "DOC-02", "DOC-03", "DOC-09")]
     a["unsupported_notes"] = []
     base = {"source": "documento", "state": "esaminato", "date": "2026-02-01", "date_precision": "giorno", "origin": "citato_dall_utente", "examined": True, "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
-    for i, (area, title) in enumerate([("finanziaria", "Bilancio"), ("tecnica", "Titolarità software"), ("commerciale", "Contratti clienti"), ("team", "Contratti fondatori")], start=10):
+    for i, (area, title) in enumerate([("finanziaria", "Bilancio"), ("tecnica", "Titolarità software"), ("commerciale", "Contratti clienti"), ("team", "Contratti fondatori"), ("legale", "Libro soci")], start=10):
         a["documents"].append(dict(base, id=f"DOC-{i}", area=area, title=title, ref=f"{title}.pdf (sintetico)"))
     d(a, "DOC-09")["area"] = "team"
     a["outcome"] = "COMPLETO"; a["outcome_reason"] = None; a["gaps"] = []

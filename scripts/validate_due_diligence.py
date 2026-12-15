@@ -26,6 +26,13 @@ STATUSES = {
 }
 OUTCOMES = {"COMPLETO", "PARZIALE", "BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"}
 AREAS = ("legale", "finanziaria", "tecnica", "commerciale", "team")
+# perimetro documentale minimo prima di COMPLETO (tema 9), riconosciuto dal titolo
+MIN_DOCS = {
+    "legale": (("statuto o atto costitutivo", re.compile(r"statut|atto costitutiv|costitutiv", re.I)),
+               ("visura o estratto del registro delle imprese", re.compile(r"visura|registro delle imprese", re.I)),
+               ("libro soci, libri sociali o cap table", re.compile(r"libr[oi] soci|libri sociali|cap ?table|compagine", re.I))),
+    "finanziaria": (("bilancio", re.compile(r"bilanci", re.I)),),
+}
 DOC_STATES = {"ricevuto", "esaminato", "mancante"}
 SOURCES = {"documento", "dichiarazione"}
 PRIORITIES = {"alta", "media", "bassa"}
@@ -280,6 +287,8 @@ def validate(doc):
     for did, d in docs.items():
         if d.get("status") not in ("VERIFICATO", "NON_APPLICABILE"):
             gaps.append(f"{did} {d.get('state')}/{d.get('status')}")
+    if not subject_unknown:
+        gaps += C.check_min_documents(list(docs.values()), applicable, MIN_DOCS, errors)
     C.check_outcome(doc, errors, has_result and not subject_unknown, subject_unknown, not subject_unknown, gaps)
     return errors
 

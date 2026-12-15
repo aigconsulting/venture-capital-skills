@@ -78,3 +78,31 @@ class NoDeduction(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MinimumDocuments(Base):
+    """Tema 9: perimetro documentale minimo prima di COMPLETO."""
+
+    def test_dd_minimum_listed(self):
+        a = load("vc-due-diligence-planner", "example-due-diligence.json")
+        a["documents"] = [x for x in a["documents"] if x["id"] != "DOC-10"]
+        self.bad(dd.validate, a, "manca libro soci")
+        a = load("vc-due-diligence-planner", "example-due-diligence.json")
+        a["documents"] = [x for x in a["documents"] if "Bilancio" not in x["title"]]
+        self.bad(dd.validate, a, "manca bilancio")
+
+    def test_dd_minimum_not_examined_blocks_complete(self):
+        from tests.test_validate_due_diligence import complete
+        a = complete()
+        self.assertEqual(dd.validate(a), [])
+        libro = next(x for x in a["documents"] if x["title"] == "Libro soci")
+        libro.update(state="mancante", ref=None, date=None, date_precision=None, examined=False, status="MANCANTE",
+                     origin="proposto_dalla_skill")
+        self.bad(dd.validate, a, "COMPLETO incompatibile")
+
+    def test_readiness_governance_needs_libro_soci(self):
+        a = load("vc-investment-readiness", "example-readiness.json")
+        for e in a["evidence"]:
+            if e["area"] == "governance":
+                e["title"] = "Patti parasociali"
+        self.bad(rd.validate, a, "manca libro soci")

@@ -35,6 +35,8 @@ ORIGINS = {"citato_dall_utente", "proposto_dalla_skill"}
 METRIC_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI", "IPOTESI", "MANCANTE", "NON_APPLICABILE"}
 # aree in cui le metriche sono scelte dell'impresa (importo da raccogliere, uso dei fondi): DICHIARATO basta per COMPLETO
 CHOICE_AREAS = {"fabbisogno"}
+# perimetro minimo prima di COMPLETO (tema 9), riconosciuto dal titolo
+MIN_EVIDENCE = {"governance": (("libro soci", re.compile(r"libr[oi] soci|libri sociali|cap ?table", re.I)),)}
 MANDATE_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE"}
 ID_REF_RE = re.compile(r"\b(?:EV|MET|IPO)-\d{2,}\b")
 FORBIDDEN_KEYS = {
@@ -351,6 +353,8 @@ def validate(doc):
         ok = ("VERIFICATO", "NON_APPLICABILE", "DICHIARATO") if m.get("area") in CHOICE_AREAS else ("VERIFICATO", "NON_APPLICABILE")
         if m.get("status") not in ok:
             gaps.append(f"{mid} {m.get('status')}")
+    if not subject_unknown:
+        gaps += C.check_min_documents(list(evs.values()), applicable, MIN_EVIDENCE, errors, "le evidenze")
     C.check_outcome(doc, errors, has_result and not subject_unknown, subject_unknown, cited_not_provided, gaps)
     return errors
 

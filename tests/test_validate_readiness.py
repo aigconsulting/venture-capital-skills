@@ -26,7 +26,8 @@ def complete():
     base = {"source": "documento", "origin": "citato_dall_utente", "state": "esaminato", "date": "2026-02-01", "date_precision": "giorno", "examined": True,
             "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
     areas = ["business_model", "traction", "metriche", "governance", "proprieta_intellettuale", "fabbisogno", "runway"]
-    a["evidence"] = [dict(base, id=f"EV-{i:02d}", area=ar, title=f"Documento {ar}", ref=f"{ar}.pdf (sintetico)") for i, ar in enumerate(areas, start=1)]
+    a["evidence"] = [dict(base, id=f"EV-{i:02d}", area=ar, title="Libro soci" if ar == "governance" else f"Documento {ar}",
+                          ref=f"{ar}.pdf (sintetico)") for i, ar in enumerate(areas, start=1)]
     a["metrics"] = [{"id": "MET-01", "area": "metriche", "name": "Ricavi dell'ultimo esercizio", "origin": "citato_dall_utente", "value": 100, "unit": "EUR",
                      "period_start": "2025", "period_end": "2025", "status": "VERIFICATO", "evidence_ids": ["EV-03"], "assumption_ids": [],
                      "reference": None, "reason": None, "note": None}]

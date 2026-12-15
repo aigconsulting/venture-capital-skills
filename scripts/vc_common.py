@@ -300,6 +300,24 @@ def check_projection(obj, tag, errors, assumptions, is_projection, gaps):
     return False
 
 
+def check_min_documents(items, applicable, minimum, errors, what="i documenti"):
+    """Perimetro documentale minimo (tema 9): per ogni area applicabile, ogni documento di base (regex sul titolo) è in
+    elenco, citato dall'utente o proposto dalla skill (mancante/MANCANTE). Restituisce le voci minime non esaminate."""
+    open_items = []
+    for area, needs in minimum.items():
+        if applicable.get(area) is not True:
+            continue
+        in_area = [d for d in items if isinstance(d, dict) and d.get("area") == area and isinstance(d.get("title"), str)]
+        for label, rx in needs:
+            found = [d for d in in_area if rx.search(d["title"])]
+            if not found:
+                errors.append(f"area {area}: manca {label} tra {what} di base; aggiungerlo come proposto_dalla_skill "
+                              "(mancante/MANCANTE) se l'utente non lo cita")
+            elif not any(examined(d) for d in found):
+                open_items.append(f"{label} ({area}) non esaminato")
+    return open_items
+
+
 def check_item_origin(obj, tag, errors, what="un contenuto"):
     """Origine di un'affermazione o metrica (tema 4): proposto_dalla_skill = spazio mai citato dall'utente, reference
     null; citato_dall_utente con status MANCANTE richiede reference (dove l'utente l'ha citato)."""

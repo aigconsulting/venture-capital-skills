@@ -22,6 +22,7 @@ Società, giurisdizione, stadio, obiettivo, mandato del soggetto a cui ci si riv
    - Una dichiarazione in chat non è mai `VERIFICATO`.
    - L'evidenza del mandato del soggetto (per esempio la tesi del fondo) può avere `area` `null`, purché sia citata in `context.mandate.evidence_ids`.
    - Metrica in `CONFLITTO_FONTI`: `value` `null`, ma il periodo comune alle fonti resta in `period_start`/`period_end`.
+   - **Perimetro minimo** (prima di `COMPLETO`): se l'area `governance` è applicabile, il libro soci (o i libri sociali o la cap table) compare sempre, come `proposto_dalla_skill` (`mancante`/`MANCANTE`) se l'utente non lo cita; il validatore lo riconosce dal titolo e senza libro soci esaminato l'esito non è `COMPLETO`.
 4. **Metriche.** Ogni dato quantitativo è una voce `MET-nn` con campi separati: `area`, `name` (senza cifre), `origin`, `value` (numero o `null`), `unit` (testo o `null`; obbligatoria con `value`), `period_start` e `period_end` (`YYYY-MM-DD`, `YYYY-MM`, `YYYY` o `null`, mai testo libero), `status`, `evidence_ids`, `assumption_ids`, `reference`, `reason`, `note` (testo senza cifre o `null`). Cifre e soglie non vanno in `name` né in `note`. Non inventare, stimare o ricavare valori: un valore non fornito è `null` con `status` `MANCANTE`. Regole per stato:
    - `VERIFICATO`: `value` presente, `evidence_ids` con almeno un'evidenza esaminata.
    - `DICHIARATO`: `value` presente e `reference` (messaggio e data); `evidence_ids` può essere vuoto o citare evidenze non esaminate. Mai `VERIFICATO`.

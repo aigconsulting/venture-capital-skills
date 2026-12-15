@@ -88,6 +88,22 @@
       "priority_status": "PROPOSTA"
     },
     {
+      "id": "DOC-10",
+      "area": "legale",
+      "title": "Libro soci aggiornato o cap table",
+      "source": "documento",
+      "state": "mancante",
+      "ref": null,
+      "date": null,
+      "date_precision": null,
+      "origin": "proposto_dalla_skill",
+      "examined": false,
+      "status": "MANCANTE",
+      "reference": null,
+      "priority": null,
+      "priority_status": null
+    },
+    {
       "id": "DOC-04",
       "area": "finanziaria",
       "title": "Bilancio dell'ultimo esercizio",
