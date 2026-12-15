@@ -24,8 +24,8 @@ def complete(doc):
     ver = lambda ids: {"status": "VERIFICATO", "document_ids": ids, "reference": None}
     doc["context"]["as_of"] = "2026-12-10"
     doc["documents"] = [
-        {"id": "DOC-01", "ref": "Libro soci aggiornato", "kind": "libro_soci", "date": "2026-11-01", "examined": True},
-        {"id": "DOC-02", "ref": "Statuto vigente", "kind": "statuto", "date": "2026-10-15", "examined": True},
+        {"id": "DOC-01", "ref": "Libro soci aggiornato", "kind": "libro_soci", "date": "2026-11-01", "date_precision": "giorno", "examined": True},
+        {"id": "DOC-02", "ref": "Statuto vigente", "kind": "statuto", "date": "2026-10-15", "date_precision": "giorno", "examined": True},
     ]
     doc["shareholders"] = [{"id": "SH-01", "name": "A", "shares": 6000000, "pct": None, **ver(["DOC-01"])},
                            {"id": "SH-02", "name": "B", "shares": 4000000, "pct": None, **ver(["DOC-01"])}]
@@ -336,7 +336,7 @@ class CompleteRule(unittest.TestCase):
 
     def test_complete_verified_terms_with_term_sheet(self):
         a = complete(sample())
-        a["documents"].append({"id": "DOC-03", "ref": "Term sheet", "kind": "term_sheet", "date": "2026-12-01", "examined": True})
+        a["documents"].append({"id": "DOC-03", "ref": "Term sheet", "kind": "term_sheet", "date": "2026-12-01", "date_precision": "giorno", "examined": True})
         a["scenarios"][0]["terms"] = {"status": "VERIFICATO", "document_ids": ["DOC-03"], "reference": None}
         self.assertEqual(validate(a), [])
 
@@ -346,6 +346,27 @@ class CompleteRule(unittest.TestCase):
         self.assertEqual(validate(a), [])
         a = complete(sample()); a["outcome"] = "PARZIALE"; a["outcome_reason"] = "x"; a["gaps"] = ["y"]
         self.bad(a, "COMPLETO")
+
+
+class DocumentDates(unittest.TestCase):
+    """Tema 2: data leggibile anche parziale, con date_precision; senza data date_note; data dopo as_of non verifica."""
+    bad = ValidateCapTable.bad
+
+    def test_partial_date_verifies(self):
+        a = complete(sample()); a["documents"][0].update(date="2026-11", date_precision="mese")
+        self.assertEqual(validate(a), [])
+
+    def test_undated_or_future_document_does_not_verify(self):
+        a = complete(sample()); a["documents"][0].update(date=None, date_precision=None)
+        self.bad(a, "date_note richiesto")
+        a["documents"][0]["date_note"] = "data non indicata nel libro soci incollato"
+        self.bad(a, "VERIFICATO richiede")
+        a = complete(sample()); a["documents"][0].update(date="2026-12-20", date_precision="giorno")
+        self.bad(a, "non successiva ad as_of")
+
+    def test_shareholders_agreement_can_verify(self):
+        a = complete(sample()); a["documents"][1]["kind"] = "patti_parasociali"
+        self.assertEqual(validate(a), [])
 
 
 class Refusals(unittest.TestCase):
@@ -539,7 +560,7 @@ class CompleteVerified(unittest.TestCase):
 
     def doc(self):
         a = complete(sample())
-        a["documents"].append({"id": "DOC-03", "ref": "Term sheet firmato", "kind": "term_sheet", "date": "2026-12-01", "examined": True})
+        a["documents"].append({"id": "DOC-03", "ref": "Term sheet firmato", "kind": "term_sheet", "date": "2026-12-01", "date_precision": "giorno", "examined": True})
         a["scenarios"][0]["terms"] = {"status": "VERIFICATO", "document_ids": ["DOC-03"], "reference": None}
         return a
 

@@ -30,15 +30,15 @@ class ValidateScouting(unittest.TestCase):
 
     def test_mandate_needs_examined_dated_source(self):
         a = sample(); inv(a, "INV-01")["sources"][0]["examined"] = False
-        self.bad(a, "mandato solo da fonte esaminata")
+        self.bad(a, "mandato solo da fonte incollata")
         a = sample(); inv(a, "INV-01")["sources"][0]["date"] = None
-        self.bad(a, "mandato solo da fonte esaminata")
+        self.bad(a, "mandato solo da fonte incollata")
 
     def test_declaration_is_not_a_mandate_source(self):
         a = sample(); i = inv(a, "INV-02")
         i["mandate"] = {"sectors": ["agrifood tech"], "geographies": None, "stages": None, "ticket_min": None, "ticket_max": None, "currency": None}
         i["sources"][0]["examined"] = True
-        self.bad(a, "mandato solo da fonte esaminata")
+        self.bad(a, "mandato solo da fonte incollata")
 
     def test_fit_si_needs_known_mandate(self):
         a = sample(); inv(a, "INV-01")["mandate"]["stages"] = None
@@ -90,6 +90,16 @@ class ValidateScouting(unittest.TestCase):
         self.assertEqual(validate(a), [])
         a["outcome"] = "PARZIALE"
         self.bad(a, "nessun risultato")
+
+    def test_source_dates(self):
+        a = sample(); inv(a, "INV-01")["sources"][0].update(date="2026-02", date_precision="mese")
+        self.assertEqual(validate(a), [])
+        a = sample(); inv(a, "INV-01")["sources"][0].update(date="2026-02", date_precision="giorno")
+        self.bad(a, "date_precision")
+        a = sample(); inv(a, "INV-01")["sources"][0].update(date="2026-04-01", date_precision="giorno")
+        self.bad(a, "non dopo as_of")
+        a = sample(); inv(a, "INV-01")["sources"][0].update(date=None, date_precision=None)
+        self.bad(a, "date_note richiesto")
 
     def test_outcomes_follow_common_rule(self):
         # profilo incompleto e nessuna fonte esaminata: mancano dati che l'utente può dare (precedenza)

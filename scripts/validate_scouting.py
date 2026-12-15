@@ -95,6 +95,7 @@ def validate(doc):
             errors.append("context.capital_sought: importo positivo e valuta, oppure null se non fornito")
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
+    as_of = C.as_of_date(ctx)
 
     outcome = doc.get("outcome")
     profile_missing = [f for f in ("sector", "geography", "stage", "capital_sought") if ctx.get(f) is None]
@@ -137,11 +138,15 @@ def validate(doc):
             if not isinstance(s, dict) or not _text(s.get("ref")) or s.get("kind") not in SOURCE_KINDS:
                 errors.append(f"{tag}.sources: ogni voce richiede ref e kind tra {sorted(SOURCE_KINDS)}")
                 continue
-            if s.get("date") is not None and not _iso(s.get("date")):
-                errors.append(f"{tag}.sources: data AAAA, AAAA-MM o AAAA-MM-GG oppure null")
+            first, dated = C.check_date(s, f"{tag}.sources", errors)
+            has_note = C.check_date_note(s, f"{tag}.sources", errors)
             if not isinstance(s.get("examined"), bool):
                 errors.append(f"{tag}.sources: examined deve essere true o false")
-            if s.get("examined") is True and s.get("kind") != "dichiarazione" and s.get("date") is not None:
+            elif s["examined"] and s.get("kind") == "dichiarazione":
+                errors.append(f"{tag}.sources: una dichiarazione dell'utente non è una fonte esaminata (examined false)")
+            elif s["examined"] and not dated and not has_note:
+                errors.append(f"{tag}.sources: fonte esaminata senza data: date_note richiesto (non verifica il mandato)")
+            if s.get("examined") is True and s.get("kind") != "dichiarazione" and dated and not (as_of and first > as_of):
                 examined.append(s)
 
         mandate = v.get("mandate")
@@ -164,7 +169,7 @@ def validate(doc):
                 mandate_known = any(mandate.get(f) is not None for f in
                                     ("sectors", "geographies", "stages", "ticket_min", "ticket_max"))
                 if mandate_known and not examined:
-                    errors.append(f"{tag}.mandate: mandato solo da fonte esaminata e datata (non da dichiarazione)")
+                    errors.append(f"{tag}.mandate: mandato solo da fonte incollata, esaminata e datata non dopo as_of (non da dichiarazione)")
 
         fit = v.get("fit")
         if not isinstance(fit, dict) or any(fit.get(c) not in MATCH for c in CRITERIA):

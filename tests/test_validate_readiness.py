@@ -23,7 +23,7 @@ def met(doc, mid):
 def complete():
     """Scheda COMPLETO: evidenze tutte esaminate, metriche tutte VERIFICATO."""
     a = sample()
-    base = {"source": "documento", "origin": "citato_dall_utente", "state": "esaminato", "date": "2026-02-01", "examined": True,
+    base = {"source": "documento", "origin": "citato_dall_utente", "state": "esaminato", "date": "2026-02-01", "date_precision": "giorno", "examined": True,
             "status": "VERIFICATO", "reference": None, "priority": None, "priority_status": None}
     areas = ["business_model", "traction", "metriche", "governance", "proprieta_intellettuale", "fabbisogno", "runway"]
     a["evidence"] = [dict(base, id=f"EV-{i:02d}", area=ar, title=f"Documento {ar}", ref=f"{ar}.pdf (sintetico)") for i, ar in enumerate(areas, start=1)]
@@ -98,8 +98,14 @@ class ValidateReadiness(unittest.TestCase):
 
     # evidenze
     def test_examined_needs_date_ref_document_and_verified(self):
-        a = sample(); ev(a, "EV-01")["date"] = None
-        self.bad(a, "esaminato richiede")
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None)
+        self.bad(a, "esaminato senza data: DICHIARATO")
+        # tema 2: documento incollato ed esaminato senza data: DICHIARATO con examined true e date_note
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None, status="DICHIARATO",
+                                                 date_note="data non indicata nel documento incollato")
+        self.assertNotIn(True, ["EV-01" in e for e in validate(a)], validate(a))
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None, state="ricevuto", examined=False, status="DA_CONFERMARE")
+        self.assertNotIn(True, ["EV-01:" in e and "esaminato" in e for e in validate(a)])
         a = sample(); ev(a, "EV-01")["status"] = "DICHIARATO"
         self.bad(a, "è VERIFICATO")
         a = sample(); ev(a, "EV-01")["source"] = "dichiarazione"
@@ -107,8 +113,10 @@ class ValidateReadiness(unittest.TestCase):
 
     def test_partial_dates_allowed_free_text_rejected(self):
         for ok in ("2025", "2025-11", "2025-11-03"):
-            a = sample(); ev(a, "EV-01")["date"] = ok
+            a = sample(); ev(a, "EV-01").update(date=ok, date_precision={4: "anno", 7: "mese", 10: "giorno"}[len(ok)])
             self.assertEqual(validate(a), [], ok)
+        a = sample(); ev(a, "EV-01").update(date="2025", date_precision="giorno")
+        self.bad(a, "date_precision")
         for bad in ("novembre 2025", "2025-13", "2025-02-30", "2026-12"):
             a = sample(); ev(a, "EV-01")["date"] = bad
             self.assertNotEqual(validate(a), [], bad)
@@ -136,18 +144,20 @@ class ValidateReadiness(unittest.TestCase):
         self.bad(a, "mancante non ha ref")
 
     def test_date_not_after_as_of(self):
-        a = sample(); ev(a, "EV-01")["date"] = "2026-12-31"
-        self.bad(a, "successiva alla data di analisi")
-        a = sample(); ev(a, "EV-01")["date"] = "2026-03"
+        a = sample(); ev(a, "EV-01").update(date="2026-12-31", date_precision="giorno")
+        self.bad(a, "VERIFICATO rifiutato")
+        ev(a, "EV-01").update(status="DA_CONFERMARE", date_note="data del documento successiva alla data della scheda")
+        self.assertFalse(any(e.startswith("EV-01:") for e in validate(a)), validate(a))
+        a = sample(); ev(a, "EV-01").update(date="2026-03", date_precision="mese")
         self.assertEqual(validate(a), [])
 
     def test_origin_required_and_proposed_only_to_request(self):
         a = sample(); ev(a, "EV-06")["origin"] = None
         self.bad(a, "origin")
         for kw in (dict(state="ricevuto", ref="x.pdf", status="DA_CONFERMARE"), dict(status="DICHIARATO", reference="msg 2026-02-28"),
-                   dict(state="esaminato", ref="x.pdf", date="2026-02-01", examined=True, status="VERIFICATO")):
+                   dict(state="esaminato", ref="x.pdf", date="2026-02-01", date_precision="giorno", examined=True, status="VERIFICATO")):
             a = sample(); ev(a, "EV-06").update(kw)
-            self.bad(a, "non citata dall'utente")
+            self.bad(a, "non citato dall'utente")
 
     def test_not_applicable_evidence_needs_reason(self):
         a = sample(); ev(a, "EV-07").update(status="NON_APPLICABILE", state=None)
@@ -203,7 +213,7 @@ class ValidateReadiness(unittest.TestCase):
         met(a, "MET-01")["evidence_ids"] = []
         self.bad(a, "almeno 1")
         a = complete(); ev(a, "EV-03").update(state="ricevuto", examined=False, status="DA_CONFERMARE")
-        self.bad(a, "solo evidenze esaminate")
+        self.bad(a, "evidenze esaminate e datate")
         a = complete(); met(a, "MET-01")["evidence_ids"] = ["EV-99"]
         self.bad(a, "presenti in evidence")
 
@@ -217,7 +227,7 @@ class ValidateReadiness(unittest.TestCase):
         a = sample(); met(a, "MET-02")["status"] = "VERIFICATO"
         self.bad(a, "almeno 1")
         met(a, "MET-02")["evidence_ids"] = ["EV-05"]
-        self.bad(a, "solo evidenze esaminate")
+        self.bad(a, "evidenze esaminate e datate")
 
     def test_conflict_needs_two_distinct_examined_and_null_value(self):
         a = sample(); met(a, "MET-01")["evidence_ids"] = ["EV-02"]

@@ -111,8 +111,14 @@ class ValidatePitch(unittest.TestCase):
 
     # evidenze
     def test_examined_evidence_rules(self):
-        a = sample(); ev(a, "EV-01")["date"] = None
-        self.bad(a, "esaminato richiede")
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None)
+        self.bad(a, "esaminato senza data: DICHIARATO")
+        # tema 2: documento incollato ed esaminato senza data: DICHIARATO con examined true e date_note
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None, status="DICHIARATO",
+                                                 date_note="data non indicata nel documento incollato")
+        self.assertNotIn(True, ["EV-01" in e for e in validate(a)], validate(a))
+        a = sample(); ev(a, "EV-01").update(date=None, date_precision=None, state="ricevuto", examined=False, status="DA_CONFERMARE")
+        self.assertNotIn(True, ["EV-01:" in e and "esaminato" in e for e in validate(a)])
         a = sample(); ev(a, "EV-01")["status"] = "DICHIARATO"
         self.bad(a, "è VERIFICATO")
         a = sample(); ev(a, "EV-01")["source"] = "dichiarazione"
@@ -120,8 +126,10 @@ class ValidatePitch(unittest.TestCase):
 
     def test_partial_dates_allowed_free_text_rejected(self):
         for ok in ("2025", "2025-11", "2025-11-03"):
-            a = sample(); ev(a, "EV-01")["date"] = ok
+            a = sample(); ev(a, "EV-01").update(date=ok, date_precision={4: "anno", 7: "mese", 10: "giorno"}[len(ok)])
             self.assertEqual(validate(a), [], ok)
+        a = sample(); ev(a, "EV-01").update(date="2025", date_precision="giorno")
+        self.bad(a, "date_precision")
         for bad in ("novembre 2025", "2025-13", "2026-12"):
             a = sample(); ev(a, "EV-01")["date"] = bad
             self.assertNotEqual(validate(a), [], bad)
@@ -144,13 +152,15 @@ class ValidatePitch(unittest.TestCase):
         a = sample(); ev(a, "EV-06")["origin"] = None
         self.bad(a, "origin")
         for kw in (dict(state="ricevuto", ref="x.pdf", status="DA_CONFERMARE"), dict(status="DICHIARATO", reference="msg 2026-02-28"),
-                   dict(state="esaminato", ref="x.pdf", date="2026-02-01", examined=True, status="VERIFICATO")):
+                   dict(state="esaminato", ref="x.pdf", date="2026-02-01", date_precision="giorno", examined=True, status="VERIFICATO")):
             a = sample(); ev(a, "EV-06").update(kw)
-            self.bad(a, "non citata dall'utente")
+            self.bad(a, "non citato dall'utente")
 
     def test_evidence_date_not_after_as_of(self):
-        a = sample(); ev(a, "EV-01")["date"] = "2026-12-31"
-        self.bad(a, "successiva alla data di analisi")
+        a = sample(); ev(a, "EV-01").update(date="2026-12-31", date_precision="giorno")
+        self.bad(a, "VERIFICATO rifiutato")
+        ev(a, "EV-01").update(status="DA_CONFERMARE", date_note="data del documento successiva alla data della scheda")
+        self.assertFalse(any(e.startswith("EV-01:") for e in validate(a)), validate(a))
 
     # affermazioni
     def test_claim_origin_and_proposed_slots(self):
@@ -198,9 +208,9 @@ class ValidatePitch(unittest.TestCase):
         a = sample(); cl(a, "CL-09")["status"] = "VERIFICATO"
         self.bad(a, "almeno 1")
         cl(a, "CL-09")["evidence_ids"] = ["EV-05"]
-        self.bad(a, "solo evidenze esaminate")
+        self.bad(a, "evidenze esaminate e datate")
         a = sample(); cl(a, "CL-12")["evidence_ids"] = ["EV-04"]
-        self.bad(a, "solo evidenze esaminate")
+        self.bad(a, "evidenze esaminate e datate")
         a = sample(); cl(a, "CL-12")["evidence_ids"] = ["EV-99"]
         self.bad(a, "presenti in evidence")
 
@@ -377,7 +387,7 @@ class ValidatePitch(unittest.TestCase):
         a = sample()
         for e in a["evidence"]:
             if e["state"] == "esaminato":
-                e.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None)
+                e.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None, date_precision=None)
         a["outcome"] = "BLOCCATO_DA_FONTI"
         a["claims"] = [c for c in a["claims"] if c["status"] in ("MANCANTE",)]
         ids = {c["id"] for c in a["claims"]}
@@ -401,7 +411,7 @@ class ValidatePitch(unittest.TestCase):
         c = copy.deepcopy(a)
         for e in c["evidence"]:
             if e["origin"] == "citato_dall_utente":
-                e.update(origin="proposto_dalla_skill", state="mancante", ref=None, date=None, status="MANCANTE", reference=None)
+                e.update(origin="proposto_dalla_skill", state="mancante", ref=None, date=None, date_precision=None, status="MANCANTE", reference=None)
         self.bad(c, "BLOCCATO_DA_DATI")
         c["outcome"] = "BLOCCATO_DA_DATI"
         self.assertEqual(validate(c), [])

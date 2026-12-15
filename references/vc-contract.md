@@ -24,5 +24,16 @@ Il campo è escluso dalla scansione dei divieti; le altre parti della scheda non
 - **Rifiuto misto** (richiesta rifiutata più dati da registrare): scheda completa della skill con `refused_requests`.
 - **Rifiuto puro** (il messaggio contiene solo richieste rifiutate): scheda minima comune, accettata da tutti i validatori: `{"context": null, "outcome": "BLOCCATO_DA_DATI", "outcome_reason": "...", "refused_requests": [...], "questions": [...]}` (`questions` facoltativo, al massimo 3).
 
+## Fonti e documenti
+Regola unica di documenti, evidenze e fonti (`check_document` e `check_date` in `scripts/vc_common.py`; cap table e scouting usano le stesse regole di data):
+- **Fornito** è un documento caricato, allegato o incollato nella conversazione, anche come estratto: solo un documento fornito si esamina.
+- **Data** come scritta, anche parziale (`AAAA`, `AAAA-MM`, `AAAA-MM-GG`, mai completata: da «bilancio 2025» si registra `2025`), con `date_precision` (`anno`, `mese`, `giorno`) e, facoltativo, `date_kind` (`versione`, `estrazione`, `aggiornamento`, `chiusura_esercizio`, `approvazione`, `deposito`, `firma`, `consultazione`, `pubblicazione`, `emissione`). Date relative («ieri», «il mese scorso») vanno in `date_note`, mai convertite. Per il confronto con `as_of` conta il primo giorno del periodo.
+- **Esaminato e datato** (data leggibile non successiva ad `as_of`): `state` `esaminato`, `examined` true, `VERIFICATO`.
+- **Esaminato senza data**: `esaminato`, `examined` true, `DICHIARATO` con `date_note`; mai «ricevuto, da confermare»: il contenuto è letto, conta come risultato ma non verifica nulla.
+- **Esaminato con data successiva ad `as_of`**: `DA_CONFERMARE` con `date_note`; `VERIFICATO` rifiutato.
+- **Ricevuto**: file arrivato ma non leggibile o non ancora letto: `examined` false, `DA_CONFERMARE`.
+- **Mancante** (non fornito): `MANCANTE`, `DICHIARATO` con `reference` (l'utente lo cita o dice che esiste; `date` solo come dichiarata) o `NON_VERIFICABILE`.
+- Una dichiarazione in chat non è mai `VERIFICATO`.
+
 ## Simulazione equity primaria semplice
 Valutazione pre-money V > 0, investimento primario I > 0, quote iniziali non negative con somma 100%. Post-money = V + I; quota nuovo investitore = I/(V+I); quote preesistenti moltiplicate per V/(V+I). Valori espressi come frazioni. Non applicabile a cessioni secondarie, SAFE, convertibili, pool contestuali, preferenze o diritti speciali. Nessuna stima automatica di V. Esempio: V=4000000, I=1000000, soci A 60%, B 40%: A 48%, B 32%, nuovo investitore 20%. Quote arrotondate solo nella presentazione. Il modello non costituisce valutazione societaria, parere legale o raccomandazione di investimento.

@@ -176,56 +176,7 @@ def validate(doc):
         evs[did] = d
         if not _text(d.get("title")):
             errors.append(f"{tag}.title: richiesto")
-        if d.get("source") not in SOURCES:
-            errors.append(f"{tag}.source: uno tra {sorted(SOURCES)}")
-        status, state = d.get("status"), d.get("state")
-        if status not in STATUSES:
-            errors.append(f"{tag}.status: fuori dal vocabolario comune")
-        dt = d.get("date")
-        if dt is not None:
-            b = _bounds(dt)
-            if b is None:
-                errors.append(f"{tag}.date: data YYYY-MM-DD, YYYY-MM, YYYY oppure null (mai testo libero)")
-            elif as_of_d and b[0] > as_of_d:
-                errors.append(f"{tag}.date: successiva alla data di analisi")
-        if not isinstance(d.get("examined"), bool):
-            errors.append(f"{tag}.examined: true o false")
-        if not _text_or_null(d.get("ref")) or not _text_or_null(d.get("reference")):
-            errors.append(f"{tag}: ref e reference testo oppure null")
-        if d.get("origin") not in ORIGINS:
-            errors.append(f"{tag}.origin: uno tra {sorted(ORIGINS)} (citato dall'utente oppure evidenza proposta da richiedere)")
-        elif d["origin"] == "proposto_dalla_skill" and (status not in ("MANCANTE", "NON_APPLICABILE") or state not in ("mancante", None) or d.get("examined") is not False):
-            errors.append(f"{tag}: un'evidenza non citata dall'utente (proposto_dalla_skill) è solo da richiedere: state mancante, status MANCANTE, mai ricevuta, esaminata o dichiarata")
-
-        if status == "NON_APPLICABILE":
-            if state is not None or d.get("examined") is True or not _text(d.get("reason")):
-                errors.append(f"{tag}: NON_APPLICABILE richiede state null, examined false e reason")
-            continue
-        if state not in EV_STATES:
-            errors.append(f"{tag}.state: uno tra {sorted(EV_STATES)} (null solo con NON_APPLICABILE)")
-            continue
-        if state == "esaminato":
-            if d.get("source") != "documento" or d.get("examined") is not True or not _text(d.get("ref")) or _bounds(dt) is None:
-                errors.append(f"{tag}: esaminato richiede source documento, examined true, ref e data")
-            if status != "VERIFICATO":
-                errors.append(f"{tag}: un'evidenza esaminata e datata è VERIFICATO")
-        else:
-            if d.get("examined") is True:
-                errors.append(f"{tag}: examined true solo con state esaminato")
-            if status == "VERIFICATO":
-                errors.append(f"{tag}: VERIFICATO richiede un'evidenza esaminata e datata (una dichiarazione in chat non basta)")
-        if state == "ricevuto":
-            if d.get("source") != "documento" or not _text(d.get("ref")):
-                errors.append(f"{tag}: ricevuto richiede source documento e ref del file")
-            if status != "DA_CONFERMARE":
-                errors.append(f"{tag}: ricevuto ma non ancora esaminato è DA_CONFERMARE")
-        if state == "mancante":
-            if d.get("ref") is not None or dt is not None:
-                errors.append(f"{tag}: mancante non ha ref né data (null)")
-            if status not in ("MANCANTE", "DICHIARATO", "NON_VERIFICABILE"):
-                errors.append(f"{tag}: mancante è MANCANTE, DICHIARATO (citata dall'utente, non fornita) o NON_VERIFICABILE")
-            if status == "DICHIARATO" and not _text(d.get("reference")):
-                errors.append(f"{tag}.reference: DICHIARATO richiede un riferimento (messaggio e data)")
+        C.check_document(d, tag, errors, as_of_d)
 
     def ev_ids(ids, tag, require_examined, minimum=1):
         ok = isinstance(ids, list) and all(isinstance(x, str) and x in evs for x in ids) and len(set(ids)) == len(ids)
@@ -235,8 +186,11 @@ def validate(doc):
         if len(ids) < minimum:
             errors.append(f"{tag}.evidence_ids: almeno {minimum} evidenza/e richiesta/e")
             return
-        if require_examined and any(evs[x].get("state") != "esaminato" for x in ids):
-            errors.append(f"{tag}.evidence_ids: solo evidenze esaminate e datate (state esaminato)")
+        if require_examined == "verified" and any(not C.verified(evs[x]) for x in ids):
+            errors.append(f"{tag}.evidence_ids: VERIFICATO solo con evidenze esaminate e datate (VERIFICATO); un'evidenza "
+                          "esaminata senza data è DICHIARATO")
+        elif require_examined and any(not C.examined(evs[x]) for x in ids):
+            errors.append(f"{tag}.evidence_ids: solo evidenze esaminate (state esaminato)")
 
     # ipotesi
     assumptions = {}
@@ -341,7 +295,7 @@ def validate(doc):
         if status == "VERIFICATO":
             if not content_ok:
                 errors.append(f"{tag}: VERIFICATO richiede il contenuto (value per un dato, text per gli altri tipi)")
-            ev_ids(eids, tag, True)
+            ev_ids(eids, tag, "verified")
         elif status == "CONFLITTO_FONTI":
             if value is not None or text is not None:
                 errors.append(f"{tag}: CONFLITTO_FONTI ha value e text null (il conflitto non si risolve scegliendo un valore)")

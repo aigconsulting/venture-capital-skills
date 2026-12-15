@@ -2,7 +2,7 @@
 
 1. **Contesto**: azienda, valuta, data analisi (`as_of`); `null` se non forniti.
 2. **Esito**: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI` o `BLOCCATO_DA_FONTI`, con `outcome_reason` se non `COMPLETO`.
-3. **Documenti**: ID `DOC-nn`, riferimento, tipo (`statuto`, `term_sheet`, `libro_soci`, `visura`, `patti_parasociali`, `dichiarazione`), data, esaminato sì/no.
+3. **Documenti**: ID `DOC-nn`, riferimento, tipo (`statuto`, `term_sheet`, `libro_soci`, `visura`, `patti_parasociali`, `dichiarazione`), data come scritta (anche parziale) con `date_precision`, `date_note` (senza data o data relativa), esaminato sì/no.
 4. **Soci**: ID `SH-nn`, nome, numero di azioni (intero > 0, `null` se non noto), quota percentuale `pct` opzionale (frazione, 0.55 = 55%; con `shares` null e `pct` valorizzato lo stato è `DICHIARATO` con riferimento, non `MANCANTE`; le quote percentuali devono sommare al 100%, altrimenti nessun calcolo), stato (sigle del [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md)), documenti e riferimento.
 5. **Pool opzioni esistente**: azioni (0 solo se dichiarato esplicitamente, con stato `DICHIARATO` o `VERIFICATO` e riferimento; `null` con `MANCANTE` o `DA_CONFERMARE` se non noto), `pct` opzionale (frazione), stato, riferimento.
 6. **Perimetro**: `safe`, `convertibili`, `preferenze`, `secondari`, `diritti_speciali`, ciascuno `presenti`, `assenti` o `non_noto` con stato. Il modello esclude questi strumenti: se presenti, scenari `NON_APPLICABILE`.

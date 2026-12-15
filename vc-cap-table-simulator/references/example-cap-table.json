@@ -12,6 +12,7 @@
       "ref": "Libro soci sintetico (esempio)",
       "kind": "libro_soci",
       "date": "2026-02-15",
+      "date_precision": "giorno",
       "examined": true
     },
     {
@@ -19,6 +20,7 @@
       "ref": "Email del fondatore con quota del business angel e pool (sintetico)",
       "kind": "dichiarazione",
       "date": null,
+      "date_precision": null,
       "examined": false
     }
   ],

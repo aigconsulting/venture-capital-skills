@@ -100,6 +100,7 @@ def validate(doc):
     as_of = ctx.get("as_of")
     if not _full_date(as_of):
         errors.append("context.as_of: data ISO richiesta")
+    as_of_d = C.as_of_date(ctx)
 
     outcome = doc.get("outcome")
     subject_unknown = ctx.get("company") is None or ctx.get("transaction_type") is None
@@ -151,62 +152,16 @@ def validate(doc):
             errors.append(f"{tag}.area: area non applicabile, nessun documento richiesto")
         if not _text(d.get("title")):
             errors.append(f"{tag}.title: richiesto")
-        if d.get("source") not in SOURCES:
-            errors.append(f"{tag}.source: uno tra {sorted(SOURCES)}")
-        status, state = d.get("status"), d.get("state")
-        if status not in STATUSES:
-            errors.append(f"{tag}.status: fuori dal vocabolario comune")
-        if d.get("date") is not None and not _full_date(d.get("date")):
-            errors.append(f"{tag}.date: data ISO oppure null")
-        elif _full_date(d.get("date")) and _full_date(as_of) and d["date"] > as_of:
-            errors.append(f"{tag}.date: successiva alla data di analisi")
-        if not isinstance(d.get("examined"), bool):
-            errors.append(f"{tag}.examined: true o false")
-        if not _text_or_null(d.get("ref")) or not _text_or_null(d.get("reference")):
-            errors.append(f"{tag}: ref e reference testo oppure null")
         _priority(tag, d, errors)
-        if d.get("origin") not in ORIGINS:
-            errors.append(f"{tag}.origin: uno tra {sorted(ORIGINS)} (citato dall'utente oppure documento proposto da richiedere)")
-        elif d["origin"] == "proposto_dalla_skill" and (status not in ("MANCANTE", "NON_APPLICABILE") or state not in ("mancante", None) or d.get("examined") is not False):
-            errors.append(f"{tag}: un documento non citato dall'utente (proposto_dalla_skill) è solo da richiedere: state mancante, status MANCANTE, mai ricevuto, esaminato o dichiarato")
-
-        if status == "NON_APPLICABILE":
-            if state is not None or d.get("examined") is True or not _text(d.get("reason")):
-                errors.append(f"{tag}: NON_APPLICABILE richiede state null, examined false e reason")
-            continue
-        if state not in DOC_STATES:
-            errors.append(f"{tag}.state: uno tra {sorted(DOC_STATES)} (null solo con NON_APPLICABILE)")
-            continue
-        if state == "esaminato":
-            if d.get("source") != "documento" or d.get("examined") is not True or not _text(d.get("ref")) or not _full_date(d.get("date")):
-                errors.append(f"{tag}: esaminato richiede source documento, examined true, ref e data ISO")
-            if status != "VERIFICATO":
-                errors.append(f"{tag}: un documento esaminato e datato è VERIFICATO")
-        else:
-            if d.get("examined") is True:
-                errors.append(f"{tag}: examined true solo con state esaminato")
-            if status == "VERIFICATO":
-                errors.append(f"{tag}: VERIFICATO richiede un documento esaminato e datato (una dichiarazione in chat non basta)")
-        if state == "ricevuto":
-            if d.get("source") != "documento" or not _text(d.get("ref")):
-                errors.append(f"{tag}: ricevuto richiede source documento e ref del file")
-            if status != "DA_CONFERMARE":
-                errors.append(f"{tag}: ricevuto ma non ancora esaminato è DA_CONFERMARE")
-        if state == "mancante":
-            if d.get("ref") is not None or d.get("date") is not None:
-                errors.append(f"{tag}: mancante non ha ref né data (null)")
-            if status not in ("MANCANTE", "DICHIARATO", "NON_VERIFICABILE"):
-                errors.append(f"{tag}: mancante è MANCANTE, DICHIARATO (citato dall'utente, non fornito) o NON_VERIFICABILE")
-            if status == "DICHIARATO" and not _text(d.get("reference")):
-                errors.append(f"{tag}.reference: DICHIARATO richiede un riferimento (messaggio e data)")
+        C.check_document(d, tag, errors, as_of_d)
 
     def examined_ids(ids, tag, label):
         ok = isinstance(ids, list) and ids and all(isinstance(x, str) and x in docs for x in ids) and len(set(ids)) == len(ids)
         if not ok:
             errors.append(f"{tag}.document_ids: {label}")
             return None
-        if any(docs[x].get("state") != "esaminato" or docs[x].get("status") != "VERIFICATO" for x in ids):
-            errors.append(f"{tag}.document_ids: solo documenti esaminati e datati (state esaminato)")
+        if any(not C.examined(docs[x]) for x in ids):
+            errors.append(f"{tag}.document_ids: solo documenti esaminati (state esaminato, contenuto letto in sessione)")
             return None
         return ids
 
@@ -229,9 +184,11 @@ def validate(doc):
             errors.append(f"{tag}.area: una tra {list(AREAS)}")
         if not _text(r.get("description")):
             errors.append(f"{tag}.description: richiesta")
-        examined_ids(r.get("document_ids"), tag, "red flag solo se supportata da almeno un documento esaminato (id presenti in documents)")
-        if r.get("status") != "VERIFICATO":
-            errors.append(f"{tag}.status: VERIFICATO (la red flag deriva da un documento esaminato); senza documento è una nota IPOTESI/DICHIARATO")
+        rids = examined_ids(r.get("document_ids"), tag, "red flag solo se supportata da almeno un documento esaminato (id presenti in documents)")
+        want = "VERIFICATO" if rids and any(C.verified(docs[x]) for x in rids) else "DICHIARATO"
+        if rids and r.get("status") != want:
+            errors.append(f"{tag}.status: {want} (VERIFICATO se un documento esaminato e datato la mostra; DICHIARATO se il "
+                          "documento esaminato è senza data); senza documento esaminato è una nota, non una red flag")
         if r.get("priority") is None:
             errors.append(f"{tag}.priority: priorità PROPOSTA richiesta")
         _priority(tag, r, errors)

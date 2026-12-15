@@ -38,6 +38,7 @@
           "ref": "https://example.org/fondo-demo-uno/strategia (sintetico)",
           "kind": "sito",
           "date": "2026-02-20",
+          "date_precision": "giorno",
           "examined": true
         }
       ],
@@ -65,6 +66,7 @@
           "ref": "Segnalazione dell'utente",
           "kind": "dichiarazione",
           "date": null,
+          "date_precision": null,
           "examined": false
         }
       ],

@@ -26,7 +26,7 @@ STATUSES = {
 }
 OUTCOMES = {"COMPLETO", "PARZIALE", "BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"}
 DOC_KINDS = {"statuto", "term_sheet", "libro_soci", "visura", "patti_parasociali", "dichiarazione"}
-VERIFYING_KINDS = {"statuto", "term_sheet", "libro_soci", "visura"}
+VERIFYING_KINDS = {"statuto", "term_sheet", "libro_soci", "visura", "patti_parasociali"}
 PERIMETER_KEYS = ("safe", "convertibili", "preferenze", "secondari", "diritti_speciali")
 PERIMETER_VALUES = {"presenti", "assenti", "non_noto"}
 UNKNOWN_STATUSES = {"MANCANTE", "NON_VERIFICABILE", "DA_CONFERMARE"}
@@ -205,13 +205,15 @@ def _support(tag, obj, status, docs, errors, kinds=VERIFYING_KINDS):
         ids = None
     verifying = [docs[x] for x in ids or [] if _doc_verifies(docs[x], kinds)]
     if status == "VERIFICATO" and not verifying:
-        errors.append(f"{tag}: VERIFICATO richiede un documento ({sorted(kinds)}) esaminato e datato; altrimenti DICHIARATO con riferimento")
+        errors.append(f"{tag}: VERIFICATO richiede un documento ({sorted(kinds)}) incollato, esaminato e con data leggibile "
+                      "non successiva ad as_of; altrimenti DICHIARATO con riferimento")
     if status == "DICHIARATO" and not _text(obj.get("reference")):
         errors.append(f"{tag}.reference: DICHIARATO richiede un riferimento (chi lo ha dichiarato, dove, quando)")
 
 
 def _doc_verifies(d, kinds=VERIFYING_KINDS):
-    return d.get("kind") in kinds and d.get("examined") is True and _full_date(d.get("date"))
+    """Documento societario incollato, esaminato e con data leggibile (anche parziale), non successiva ad as_of."""
+    return d.get("kind") in kinds and d.get("examined") is True and d.get("_dated_ok") is True
 
 
 # ---------------------------------------------------------------- validazione
@@ -235,6 +237,7 @@ def validate(doc):
             errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
+    as_of_d = C.as_of_date(ctx)
 
     outcome = doc.get("outcome")
 
@@ -250,15 +253,20 @@ def validate(doc):
             continue
         if d["id"] in docs:
             errors.append(f"{d['id']}: id duplicato")
-        docs[d["id"]] = d
+        d = docs[d["id"]] = dict(d)   # copia: il validatore non modifica la scheda
         if not _text(d.get("ref")) or d.get("kind") not in DOC_KINDS:
             errors.append(f"{d['id']}: ref e kind tra {sorted(DOC_KINDS)} richiesti")
-        if d.get("date") is not None and not _full_date(d.get("date")):
-            errors.append(f"{d['id']}.date: data ISO oppure null")
-        elif _full_date(d.get("date")) and _full_date(ctx.get("as_of")) and d["date"] > ctx["as_of"]:
-            errors.append(f"{d['id']}.date: successiva alla data di analisi")
+        first, dated = C.check_date(d, d["id"], errors)
+        has_note = C.check_date_note(d, d["id"], errors)
         if not isinstance(d.get("examined"), bool):
             errors.append(f"{d['id']}.examined: true o false")
+        elif d["examined"] and d.get("kind") != "dichiarazione" and not dated and not has_note:
+            errors.append(f"{d['id']}: documento esaminato senza data: date_note richiesto (data come scritta o motivo); "
+                          "non verifica nulla (i dati restano DICHIARATO)")
+        # data successiva ad as_of: si registra come scritta, ma il documento non rende VERIFICATO alcun dato
+        d["_dated_ok"] = bool(dated and not (as_of_d and first > as_of_d))
+        if d.get("kind") == "dichiarazione" and d.get("examined") is True:
+            errors.append(f"{d['id']}: una dichiarazione in chat non è un documento esaminato (examined false)")
 
     # soci
     shares, holders_ok = {}, True
