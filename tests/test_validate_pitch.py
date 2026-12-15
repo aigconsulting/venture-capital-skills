@@ -32,13 +32,16 @@ def complete():
     a = sample()
     a["context"]["objective"] = "round seed (dato sintetico)"
     a["evidence"] = [e for e in a["evidence"] if e["id"] in ("EV-01", "EV-03")]
-    a["assumptions"] = sample()["assumptions"]
+    a["assumptions"] = [{"id": "IPO-01", "text": "Crescita dei clienti formulata dall'utente in chat", "status": "IPOTESI",
+                         "reference": "Messaggio dell'utente del 2026-02-28", "source": "messaggio"}]
     a["claims"] = []
     a["slides"] = []
     for n, s in enumerate(SECTIONS, start=1):
         c = {"id": f"CL-{n:02d}", "section": s, "kind": "testo", "origin": "citato_dall_utente", "label": f"Contenuto {s}", "text": f"Testo dichiarato per {s}",
              "market_kind": None, "method": None, "value": None, "unit": None, "period_start": None, "period_end": None, "status": "DICHIARATO",
              "evidence_ids": [], "assumption_ids": [], "reference": "Messaggio dell'utente del 2026-02-28", "reason": None}
+        if s == "proiezioni":
+            c["assumption_ids"] = ["IPO-01"]   # proiezione con ipotesi esplicita
         a["claims"].append(c)
         a["slides"].append({"id": f"SL-{n:02d}", "position": n, "section": s, "title": s, "claim_ids": [c["id"]], "status": "PROPOSTA"})
     a["outcome"] = "COMPLETO"; a["outcome_reason"] = None; a["gaps"] = []
@@ -180,6 +183,23 @@ class ValidatePitch(unittest.TestCase):
         a = sample(); cl(a, "CL-08")["text"] = "Abbonamento annuale per cliente"
         self.assertEqual(validate(a), [])
 
+    def test_projection_rules(self):
+        # proiezione senza ipotesi esplicite: DICHIARATO ammesso solo con una lacuna che la citi (e mai COMPLETO)
+        a = sample(); cl(a, "CL-13")["assumption_ids"] = []
+        a["gaps"].append("CL-13: chiedere le ipotesi alla base della proiezione")
+        self.assertEqual(validate(a), [])
+        # ipotesi esplicitata in un documento: la proiezione resta DICHIARATO con evidence_ids, non IPOTESI
+        a = sample()
+        self.assertEqual(a["assumptions"][0]["source"], "documento")
+        cl(a, "CL-13")["status"] = "IPOTESI"
+        self.bad(a, "IPOTESI solo se l'utente formula in chat")
+        a = sample(); a["assumptions"][0].update(source="documento", evidence_ids=[])
+        self.bad(a, "cita il documento")
+        a = sample(); a["assumptions"][0]["source"] = "stima"
+        self.bad(a, "IPO-01.source")
+        a = complete(); cl(a, "CL-08")["assumption_ids"] = []; a["gaps"] = ["CL-08 senza ipotesi"]
+        self.bad(a, "COMPLETO incompatibile")
+
     def test_year_in_label_rejected(self):
         for kind_id in ("CL-09", "CL-08"):
             a = sample(); cl(a, kind_id)["label"] = "Situazione a fine 2027"
@@ -241,10 +261,11 @@ class ValidatePitch(unittest.TestCase):
 
     def test_hypothesis_needs_explicit_assumption(self):
         a = sample(); cl(a, "CL-13")["assumption_ids"] = []
-        self.bad(a, "ipotesi esplicita")
+        self.bad(a, "senza ipotesi esplicite")
         a = sample(); cl(a, "CL-13")["assumption_ids"] = ["IPO-09"]
         self.bad(a, "presenti in assumptions")
         a = sample(); cl(a, "CL-13")["status"] = "IPOTESI"
+        a["assumptions"][0].update(source="messaggio", evidence_ids=None)   # ipotesi formulata dall'utente in chat
         self.assertEqual(validate(a), [])
         cl(a, "CL-13")["assumption_ids"] = []
         self.bad(a, "ipotesi esplicita")

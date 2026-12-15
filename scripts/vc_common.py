@@ -247,6 +247,59 @@ def check_date_note(rec, tag, errors):
     return text(note)
 
 
+IPO_RE = re.compile(r"^IPO-\d{2,}$")
+ASSUMPTION_SOURCES = ("messaggio", "documento")
+
+
+def check_assumptions(il, errors, evs):
+    """Ipotesi esplicite {id IPO-nn, text, status IPOTESI, reference, source, evidence_ids} (tema 5).
+    source "messaggio" (predefinito): formulata dall'utente in chat; "documento": esplicitata in un documento
+    dell'impresa, con evidence_ids esistenti."""
+    assumptions = {}
+    if not isinstance(il, list):
+        errors.append("assumptions: elenco richiesto (anche vuoto)")
+        return assumptions
+    for n, x in enumerate(il):
+        iid = x.get("id") if isinstance(x, dict) else None
+        tag = iid if isinstance(iid, str) else f"assumptions[{n}]"
+        if not isinstance(x, dict) or not isinstance(iid, str) or not IPO_RE.match(iid) or iid in assumptions:
+            errors.append(f"{tag}: oggetto con id univoco IPO-nn")
+            continue
+        assumptions[iid] = x
+        if not text(x.get("text")):
+            errors.append(f"{tag}.text: richiesto")
+        if x.get("status") != "IPOTESI":
+            errors.append(f"{tag}.status: IPOTESI")
+        if not text(x.get("reference")):
+            errors.append(f"{tag}.reference: riferimento richiesto (chi la formula, messaggio e data)")
+        src = x.get("source", "messaggio")
+        if src not in ASSUMPTION_SOURCES:
+            errors.append(f"{tag}.source: messaggio (formulata dall'utente in chat) oppure documento")
+        elif src == "documento":
+            ids = x.get("evidence_ids")
+            if not isinstance(ids, list) or not ids or any(i not in evs for i in ids):
+                errors.append(f"{tag}.evidence_ids: un'ipotesi esplicitata in un documento cita il documento (id esistenti)")
+    return assumptions
+
+
+def check_projection(obj, tag, errors, assumptions, is_projection, gaps):
+    """Proiezioni e stime (tema 5): IPOTESI solo se l'utente formula in chat l'ipotesi alla base; da un documento
+    dell'impresa DICHIARATO con evidence_ids (e assumption_ids se il documento esplicita ipotesi); senza ipotesi
+    esplicite DICHIARATO con una lacuna in gaps che cita l'id."""
+    status = obj.get("status")
+    aids = [a for a in (obj.get("assumption_ids") or []) if a in assumptions]
+    if status == "IPOTESI" and aids and not any(assumptions[a].get("source", "messaggio") == "messaggio" for a in aids):
+        errors.append(f"{tag}: IPOTESI solo se l'utente formula in chat l'ipotesi alla base; una proiezione tratta da un "
+                      "documento dell'impresa è DICHIARATO con evidence_ids e assumption_ids")
+    if is_projection and status == "DICHIARATO" and not aids:
+        gl = gaps if isinstance(gaps, list) else []
+        if not any(isinstance(g, str) and obj.get("id") and obj["id"] in g for g in gl):
+            errors.append(f"{tag}: proiezione o stima senza ipotesi esplicite: DICHIARATO con una lacuna in gaps che "
+                          f"citi {obj.get('id')} (ipotesi da chiedere)")
+        return True
+    return False
+
+
 def check_item_origin(obj, tag, errors, what="un contenuto"):
     """Origine di un'affermazione o metrica (tema 4): proposto_dalla_skill = spazio mai citato dall'utente, reference
     null; citato_dall_utente con status MANCANTE richiede reference (dove l'utente l'ha citato)."""

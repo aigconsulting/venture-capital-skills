@@ -235,7 +235,8 @@
       ],
       "reference": null,
       "reason": null,
-      "note": "Stima dell'utente basata su un'ipotesi di spesa mensile costante"
+      "note": "Stima dell'utente basata su un'ipotesi di spesa mensile costante",
+      "projection": true
     },
     {
       "id": "MET-05",
@@ -259,7 +260,8 @@
       "id": "IPO-01",
       "text": "Spesa mensile netta costante nei prossimi mesi, come indicato dall'utente",
       "status": "IPOTESI",
-      "reference": "Messaggio dell'utente del 2026-02-28"
+      "reference": "Messaggio dell'utente del 2026-02-28",
+      "source": "messaggio"
     }
   ],
   "gaps": [

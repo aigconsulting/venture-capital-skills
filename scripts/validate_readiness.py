@@ -199,24 +199,7 @@ def validate(doc):
         return ids
 
     # ipotesi
-    assumptions = {}
-    il = doc.get("assumptions")
-    if not isinstance(il, list):
-        errors.append("assumptions: elenco richiesto (anche vuoto)")
-        il = []
-    for n, x in enumerate(il):
-        iid = x.get("id") if isinstance(x, dict) else None
-        tag = iid if isinstance(iid, str) else f"assumptions[{n}]"
-        if not isinstance(x, dict) or not isinstance(iid, str) or not IPO_RE.match(iid) or iid in assumptions:
-            errors.append(f"{tag}: oggetto con id univoco IPO-nn")
-            continue
-        assumptions[iid] = x
-        if not _text(x.get("text")):
-            errors.append(f"{tag}.text: richiesto")
-        if x.get("status") != "IPOTESI":
-            errors.append(f"{tag}.status: IPOTESI")
-        if not _text(x.get("reference")):
-            errors.append(f"{tag}.reference: riferimento richiesto (chi la formula, messaggio e data)")
+    assumptions = C.check_assumptions(doc.get("assumptions"), errors, evs)
 
     # mandato
     mandate = ctx.get("mandate")
@@ -310,6 +293,10 @@ def validate(doc):
             errors.append(f"{tag}.reference: DA_CONFERMARE richiede il riferimento del dato citato")
         if status == "IPOTESI" and (not aids or value is None):
             errors.append(f"{tag}: IPOTESI richiede value e almeno un'ipotesi esplicita (assumption_ids)")
+        if m.get("projection") not in (None, True, False):
+            errors.append(f"{tag}.projection: true (proiezione o stima), false oppure assente")
+        is_proj = m.get("projection") is True or bool(as_of_d and _bounds(ps) and _bounds(ps)[0] > as_of_d)
+        C.check_projection(m, tag, errors, assumptions, is_proj and value is not None, doc.get("gaps"))
         if status == "MANCANTE" and (value is not None or eids):
             errors.append(f"{tag}: MANCANTE ha value ed evidence_ids vuoti (null/[]); reference solo dove l'utente l'ha citata")
         if status == "NON_APPLICABILE" and (value is not None or not _text(m.get("reason"))):

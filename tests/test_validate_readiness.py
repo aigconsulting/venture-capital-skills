@@ -187,6 +187,23 @@ class ValidateReadiness(unittest.TestCase):
         a = sample(); met(a, "MET-02")["note"] = "Circa 40 mila EUR secondo l'utente"
         self.bad(a, "note")
 
+    def test_projection_rules(self):
+        # stima con ipotesi formulata dall'utente in chat: IPOTESI (esempio MET-04)
+        self.assertEqual(validate(sample()), [])
+        # ipotesi esplicitata in un documento: non IPOTESI
+        a = sample(); a["assumptions"][0].update(source="documento", evidence_ids=["EV-04"])
+        self.bad(a, "IPOTESI solo se l'utente formula in chat")
+        met(a, "MET-04")["status"] = "DICHIARATO"; met(a, "MET-04")["reference"] = "Piano dell'impresa citato dall'utente"
+        self.assertEqual(validate(a), [])
+        # stima senza ipotesi esplicite: DICHIARATO con lacuna che la citi
+        a = sample(); m = met(a, "MET-04"); m.update(status="DICHIARATO", assumption_ids=[], projection=True,
+                                                     reference="Messaggio dell'utente del 2026-02-28")
+        self.bad(a, "senza ipotesi esplicite")
+        a["gaps"].append("MET-04: chiedere le ipotesi della stima")
+        self.assertEqual(validate(a), [])
+        m["projection"] = "si"
+        self.bad(a, "MET-04.projection")
+
     def test_year_in_name_rejected(self):
         a = sample(); met(a, "MET-02")["name"] = "Clienti paganti nel 2025"
         self.bad(a, "vanno in value")

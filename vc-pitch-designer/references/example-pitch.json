@@ -146,7 +146,11 @@
       "id": "IPO-01",
       "text": "Crescita dei clienti secondo il piano finanziario dell'utente, non fornito",
       "status": "IPOTESI",
-      "reference": "Messaggio dell'utente del 2026-02-28"
+      "reference": "Messaggio dell'utente del 2026-02-28",
+      "source": "documento",
+      "evidence_ids": [
+        "EV-05"
+      ]
     }
   ],
   "claims": [
@@ -397,7 +401,9 @@
       "period_start": null,
       "period_end": "2027",
       "status": "DICHIARATO",
-      "evidence_ids": [],
+      "evidence_ids": [
+        "EV-05"
+      ],
       "assumption_ids": [
         "IPO-01"
       ],

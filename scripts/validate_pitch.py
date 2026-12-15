@@ -193,26 +193,10 @@ def validate(doc):
             errors.append(f"{tag}.evidence_ids: solo evidenze esaminate (state esaminato)")
 
     # ipotesi
-    assumptions = {}
-    il = doc.get("assumptions")
-    if not isinstance(il, list):
-        errors.append("assumptions: elenco richiesto (anche vuoto)")
-        il = []
-    for n, x in enumerate(il):
-        iid = x.get("id") if isinstance(x, dict) else None
-        tag = iid if isinstance(iid, str) else f"assumptions[{n}]"
-        if not isinstance(x, dict) or not isinstance(iid, str) or not IPO_RE.match(iid) or iid in assumptions:
-            errors.append(f"{tag}: oggetto con id univoco IPO-nn")
-            continue
-        assumptions[iid] = x
-        if not _text(x.get("text")):
-            errors.append(f"{tag}.text: richiesto")
-        if x.get("status") != "IPOTESI":
-            errors.append(f"{tag}.status: IPOTESI")
-        if not _text(x.get("reference")):
-            errors.append(f"{tag}.reference: riferimento richiesto (chi la formula, messaggio e data)")
+    assumptions = C.check_assumptions(doc.get("assumptions"), errors, evs)
 
     # affermazioni
+    projections_without_assumptions = []
     claims = {}
     cl = doc.get("claims")
     if not isinstance(cl, list):
@@ -317,8 +301,8 @@ def validate(doc):
         if sec == "proiezioni":
             if status == "VERIFICATO":
                 errors.append(f"{tag}: una proiezione non è VERIFICATO (è dichiarata dall'utente o un'ipotesi)")
-            if value is not None and not aids:
-                errors.append(f"{tag}: una proiezione con valore richiede almeno un'ipotesi esplicita (assumption_ids)")
+        if C.check_projection(c, tag, errors, assumptions, sec == "proiezioni" and content_ok, doc.get("gaps")):
+            projections_without_assumptions.append(cid)
         if kind == "testimonianza" and status in ("VERIFICATO", "DICHIARATO") and not content_ok:
             errors.append(f"{tag}: la testimonianza richiede il testo nelle parole della fonte")
 
@@ -427,6 +411,8 @@ def validate(doc):
             gaps.append(f"{cid} {st}")
     if pct and abs(sum(pct) - 100.0) > 0.01:
         gaps.append("voci dell'uso dei fondi in % che non sommano al 100%")
+    for cid in projections_without_assumptions:
+        gaps.append(f"{cid} proiezione senza ipotesi esplicite")
     C.check_outcome(doc, errors, has_result and not subject_unknown, subject_unknown, cited_not_provided, gaps)
     return errors
 
