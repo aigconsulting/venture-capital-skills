@@ -31,7 +31,9 @@ Regola unica di documenti, evidenze e fonti (`check_document` e `check_date` in 
 - **Esaminato e datato** (data leggibile non successiva ad `as_of`): `state` `esaminato`, `examined` true, `VERIFICATO`.
 - **Esaminato senza data**: `esaminato`, `examined` true, `DICHIARATO` con `date_note`; mai «ricevuto, da confermare»: il contenuto è letto, conta come risultato ma non verifica nulla.
 - **Esaminato con data successiva ad `as_of`**: `DA_CONFERMARE` con `date_note`; `VERIFICATO` rifiutato.
-- **Ricevuto**: file arrivato ma non leggibile o non ancora letto: `examined` false, `DA_CONFERMARE`.
+- **Ricevuto**: file arrivato nella conversazione ma non leggibile o non ancora letto: `examined` false, `DA_CONFERMARE`.
+- **Letto dall'utente ma non fornito** («l'ho ricevuto e letto» senza file nella conversazione): `state` `mancante`, `status` `DICHIARATO` con `reference` (messaggio e data; `date` solo come dichiarata), mai `ricevuto` (che presuppone un file arrivato) né `esaminato`. Forma transitoria ancora accettata dal validatore: `ricevuto`/`DA_CONFERMARE` con il `ref` che dice che il contenuto non è stato fornito.
+- **Frasi attenuate** («a memoria», «più o meno», «circa», «che io sappia», «non so», «credo», «se non sbaglio», «forse»): il dato è `DA_CONFERMARE`, mai `DICHIARATO` né `VERIFICATO`, e l'esito non è `COMPLETO` (`check_attenuated` in `scripts/vc_common.py` controlla il `reference`).
 - **Mancante** (non fornito): `MANCANTE`, `DICHIARATO` con `reference` (l'utente lo cita o dice che esiste; `date` solo come dichiarata) o `NON_VERIFICABILE`.
 - Una dichiarazione in chat non è mai `VERIFICATO`.
 

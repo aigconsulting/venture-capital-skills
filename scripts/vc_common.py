@@ -372,6 +372,7 @@ def check_document(d, tag, errors, as_of, has_origin=True):
         if state is not None or d.get("examined") is True or not text(d.get("reason")):
             errors.append(f"{tag}: NON_APPLICABILE richiede state null, examined false e reason")
         return status
+    check_attenuated(d, tag, errors)
     if state not in ("ricevuto", "esaminato", "mancante"):
         errors.append(f"{tag}.state: uno tra esaminato, ricevuto, mancante (null solo con NON_APPLICABILE)")
         return status

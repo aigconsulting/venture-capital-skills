@@ -92,3 +92,24 @@ class Outcome(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AttenuatedPhrases(unittest.TestCase):
+    """Tema 10: frasi attenuate (a memoria, più o meno, circa) = DA_CONFERMARE, mai COMPLETO."""
+
+    def test_attenuated_declared_rejected(self):
+        for phrase in ("a memoria", "più o meno", "circa", "che io sappia", "credo"):
+            errs = []
+            C.check_attenuated({"status": "DICHIARATO", "reference": f"Messaggio dell'utente: {phrase} 5000 azioni"}, "SH-01", errs)
+            self.assertTrue(errs, phrase)
+        errs = []
+        C.check_attenuated({"status": "DA_CONFERMARE", "reference": "a memoria 5000 azioni"}, "SH-01", errs)
+        self.assertEqual(errs, [])
+
+    def test_cap_table_attenuated_shares(self):
+        import copy, json, pathlib
+        from scripts.validate_cap_table import validate
+        p = pathlib.Path(__file__).resolve().parents[1] / "vc-cap-table-simulator" / "references" / "example-cap-table.json"
+        a = json.loads(p.read_text(encoding="utf-8"))
+        h = a["shareholders"][2]; h["reference"] = "Dichiarazione del fondatore A, a memoria"
+        self.assertTrue(any("forma attenuata" in e for e in validate(copy.deepcopy(a))))

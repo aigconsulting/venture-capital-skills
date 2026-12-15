@@ -138,12 +138,19 @@ class ValidatePitch(unittest.TestCase):
             self.assertNotEqual(validate(a), [], bad)
 
     def test_received_and_read_by_user_is_not_examined(self):
-        a = sample(); ev(a, "EV-04")["examined"] = True
-        self.bad(a, "examined true solo con state esaminato")
+        # tema 10: letto dall'utente ma non fornito = mancante/DICHIARATO con reference (esempio EV-04)
+        a = sample(); e = ev(a, "EV-04")
+        self.assertEqual((e["state"], e["status"]), ("mancante", "DICHIARATO"))
+        e["examined"] = True
+        self.bad(a, "examined")
         a = sample(); ev(a, "EV-04")["status"] = "VERIFICATO"
-        self.bad(a, "VERIFICATO richiede")
-        a = sample(); ev(a, "EV-04")["status"] = "DICHIARATO"
-        self.bad(a, "DA_CONFERMARE")
+        self.bad(a, "VERIFICATO")
+        # forma transitoria: ricevuto/DA_CONFERMARE ancora accettato se il file è arrivato
+        a = sample(); ev(a, "EV-04").update(state="ricevuto", ref="deck.pdf (sintetico), arrivato e non ancora letto", status="DA_CONFERMARE", reference=None)
+        self.assertEqual(validate(a), [])
+        # forma transitoria: «ricevuto e letto» detto dall'utente senza file, registrato ricevuto, resta accettato
+        ev(a, "EV-04")["ref"] = "letto dall'utente, contenuto non fornito"
+        self.assertEqual(validate(a), [])
 
     def test_declared_and_missing_evidence(self):
         a = sample(); ev(a, "EV-05")["reference"] = None
@@ -381,7 +388,7 @@ class ValidatePitch(unittest.TestCase):
 
     def test_complete_rejected_with_unexamined_or_missing_evidence(self):
         a = complete(); a["evidence"].append(dict(ev(sample(), "EV-04")))
-        self.bad(a, "EV-04 ricevuto/DA_CONFERMARE")
+        self.bad(a, "EV-04 mancante/DICHIARATO")
         a = complete(); a["evidence"].append(dict(ev(sample(), "EV-06")))
         self.bad(a, "COMPLETO")
 

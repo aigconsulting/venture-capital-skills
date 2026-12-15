@@ -308,6 +308,7 @@ def validate(doc):
             errors.append(f"{tag}.reference: {status} richiede un riferimento (messaggio e data)")
         if status == "IPOTESI" and not aids:
             errors.append(f"{tag}: IPOTESI richiede almeno un'ipotesi esplicita (assumption_ids)")
+        C.check_attenuated(c, tag, errors)
         if status == "MANCANTE" and (value is not None or text is not None or eids):
             errors.append(f"{tag}: MANCANTE ha value, text ed evidence_ids vuoti (null/[]); reference solo dove l'utente l'ha citato")
         if status == "NON_APPLICABILE" and (value is not None or text is not None or not _text(c.get("reason"))):

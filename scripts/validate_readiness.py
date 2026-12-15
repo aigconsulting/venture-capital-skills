@@ -309,6 +309,7 @@ def validate(doc):
             errors.append(f"{tag}.projection: true (proiezione o stima), false oppure assente")
         is_proj = m.get("projection") is True or bool(as_of_d and _bounds(ps) and _bounds(ps)[0] > as_of_d)
         C.check_projection(m, tag, errors, assumptions, is_proj and value is not None, doc.get("gaps"))
+        C.check_attenuated(m, tag, errors)
         if status == "MANCANTE" and (value is not None or eids):
             errors.append(f"{tag}: MANCANTE ha value ed evidence_ids vuoti (null/[]); reference solo dove l'utente l'ha citata")
         if status == "NON_APPLICABILE" and (value is not None or not _text(m.get("reason"))):

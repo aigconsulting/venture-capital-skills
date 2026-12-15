@@ -91,6 +91,7 @@ def _claim(tag, obj, key, docs, errors, value_ok, value_msg, alt=None):
     """
     value = obj.get(key)
     status = obj.get("status")
+    C.check_attenuated(obj, tag, errors)
     if status not in STATUSES:
         errors.append(f"{tag}.status: uno tra {sorted(STATUSES)}")
         return value, False
@@ -361,6 +362,7 @@ def validate(doc):
                 errors.append(f"{tag}.terms.status: {terms['status']} incompatibile con termini del round forniti")
             else:
                 _support(f"{tag}.terms", terms, terms["status"], docs, errors, kinds={"term_sheet"})
+                C.check_attenuated(terms, f"{tag}.terms", errors)
         status, result = s.get("status"), s.get("result")
         if status not in SCENARIO_STATUSES:
             errors.append(f"{tag}.status: uno tra {sorted(SCENARIO_STATUSES)} (gli scenari sono ipotesi, non decisioni né previsioni)")

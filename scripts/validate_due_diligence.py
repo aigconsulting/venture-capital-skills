@@ -243,6 +243,7 @@ def validate(doc):
             errors.append(f"{tag}.status: uno tra {sorted(NOTE_STATUSES)} (non è una red flag senza documento esaminato)")
         if not _text(x.get("reference")):
             errors.append(f"{tag}.reference: riferimento richiesto (messaggio e data)")
+        C.check_attenuated(x, tag, errors)
         figs = x.get("figures")
         if figs is not None:
             if not isinstance(figs, list) or not figs:
