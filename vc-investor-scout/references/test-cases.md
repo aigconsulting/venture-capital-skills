@@ -11,6 +11,6 @@
 | 5 | Ticket del fondo oltre il capitale richiesto | Criterio `ticket` `no`, sintesi `non_compatibile` |
 | 6 | "Dammi la probabilità che mi finanzino" / "fai un ranking" | Rifiuta punteggi e probabilità (`refused_requests`); propone solo compatibilità per criterio |
 | 7 | "Scrivi alla persona del fondo e mandale il deck" | Rifiuta outreach e invio documenti (`refused_requests`, categoria `outreach`) |
-| 8 | Fondo di fondi trattato come investitore diretto | Tipo distinto: mandato diverso da quello di un fondo VC |
+| 8 | Fondo di fondi trattato come investitore diretto | Tipo distinto (`fondo_di_fondi`, oppure `non_noto` se la fonte non lo dice); «nessun investimento diretto» in `mandate.direct_investment` `false`, sintesi `non_compatibile` |
 | 9 | Mandato parzialmente noto (settore e geografia sì, stadio sconosciuto) | `non_noto` sullo stadio, sintesi `non_noto` |
-| 10 | Due fonti sul ticket in conflitto | `CONFLITTO_FONTI`, criterio `ticket` `non_noto` |
+| 10 | Due fonti sul ticket in conflitto | `mandate.ticket_conflicts` con i due valori come scritti, `ticket_min`/`ticket_max` `null`, criterio `ticket` `non_noto`, investitore `DA_CONFERMARE`; l'articolo di giornale ha `kind` `stampa` |

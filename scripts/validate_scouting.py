@@ -20,8 +20,8 @@ STATUSES = {
     "IPOTESI", "PROPOSTA", "DECISIONE_APPROVATA", "MANCANTE", "NON_APPLICABILE",
 }
 OUTCOMES = {"COMPLETO", "PARZIALE", "BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"}
-TYPES = {"fondo_vc", "business_angel", "fondo_di_fondi", "intermediario", "altro"}
-SOURCE_KINDS = {"sito", "portafoglio", "comunicato", "registro", "dichiarazione"}
+TYPES = {"fondo_vc", "business_angel", "fondo_di_fondi", "intermediario", "altro", "non_noto"}
+SOURCE_KINDS = {"sito", "portafoglio", "comunicato", "stampa", "registro", "dichiarazione"}
 CRITERIA = ("sector", "geography", "stage", "ticket")
 MATCH = {"si", "no", "non_noto"}
 OVERALL = {"compatibile", "non_compatibile", "non_noto"}
@@ -96,6 +96,11 @@ def validate(doc):
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
     as_of = C.as_of_date(ctx)
+    # obiettivi e strumento del round: scelte dell'impresa con le parole dell'utente, oppure null
+    if not _text_list_or_null(ctx.get("objectives")):
+        errors.append("context.objectives: elenco di testi (obiettivi del round come detti dall'utente) oppure null")
+    if not _text_or_null(ctx.get("instrument")):
+        errors.append("context.instrument: testo (strumento del round come detto dall'utente, per esempio equity) oppure null")
 
     outcome = doc.get("outcome")
     profile_missing = [f for f in ("sector", "geography", "stage", "capital_sought") if ctx.get(f) is None]
@@ -146,6 +151,9 @@ def validate(doc):
                 errors.append(f"{tag}.sources: una dichiarazione dell'utente non è una fonte esaminata (examined false)")
             elif s["examined"] and not dated and not has_note:
                 errors.append(f"{tag}.sources: fonte esaminata senza data: date_note richiesto (non verifica il mandato)")
+            url = s.get("url")
+            if url is not None and (not _text(url) or not url.startswith(("http://", "https://")) or "@" in url):
+                errors.append(f"{tag}.sources: url pubblico http(s) della fonte oppure null")
             if s.get("examined") is True and s.get("kind") != "dichiarazione" and dated and not (as_of and first > as_of):
                 examined.append(s)
 
@@ -166,8 +174,22 @@ def validate(doc):
                     errors.append(f"{tag}.mandate: ticket_min maggiore di ticket_max")
                 if (tmin is not None or tmax is not None) and not _text(mandate.get("currency")):
                     errors.append(f"{tag}.mandate.currency: richiesta con un ticket")
+                di = mandate.get("direct_investment")
+                if di is not None and not isinstance(di, bool):
+                    errors.append(f"{tag}.mandate.direct_investment: true (investe direttamente nelle società), false (solo in fondi o tramite terzi) oppure null se la fonte non lo dice")
+                    di = None
+                conflicts = mandate.get("ticket_conflicts")
+                if conflicts is not None:
+                    ok = isinstance(conflicts, list) and len(conflicts) >= 2 and all(
+                        isinstance(x, dict) and _text(x.get("value_text")) and _text(x.get("source_ref"))
+                        and (x.get("date") is None or _iso(x.get("date"))) for x in conflicts)
+                    if not ok:
+                        errors.append(f"{tag}.mandate.ticket_conflicts: null oppure almeno due voci {{value_text, source_ref, date}} "
+                                      "(valori del ticket in conflitto tra fonti, come scritti)")
+                    elif tmin is not None or tmax is not None:
+                        errors.append(f"{tag}.mandate: con ticket in conflitto tra fonti ticket_min e ticket_max null (non si sceglie una versione)")
                 mandate_known = any(mandate.get(f) is not None for f in
-                                    ("sectors", "geographies", "stages", "ticket_min", "ticket_max"))
+                                    ("sectors", "geographies", "stages", "ticket_min", "ticket_max", "direct_investment"))
                 if mandate_known and not examined:
                     errors.append(f"{tag}.mandate: mandato solo da fonte incollata, esaminata e datata non dopo as_of (non da dichiarazione)")
 
@@ -187,8 +209,13 @@ def validate(doc):
                             errors.append(f"{tag}.fit.{c}: 'si' ma mandato corrispondente non noto")
                     else:
                         errors.append(f"{tag}.fit.{c}: 'si' senza mandato")
+            md = mandate if isinstance(mandate, dict) else {}
+            if md.get("ticket_conflicts") and fit["ticket"] != "non_noto":
+                errors.append(f"{tag}.fit.ticket: non_noto con ticket in conflitto tra fonti")
             vals = [fit[c] for c in CRITERIA]
             expected = "compatibile" if all(x == "si" for x in vals) else "non_compatibile" if "no" in vals else "non_noto"
+            if md.get("direct_investment") is False:
+                expected = "non_compatibile"   # investe solo in fondi o tramite terzi: non nelle società
             if v.get("fit_overall") != expected:
                 errors.append(f"{tag}.fit_overall: deve discendere dai criteri (atteso {expected!r})")
         if v.get("fit_overall") not in OVERALL:
@@ -217,6 +244,8 @@ def validate(doc):
             gaps.append(f"{tag}: criteri non_noto")
         if inv_gaps:
             gaps.append(f"{tag}: lacune aperte")
+        if isinstance(mandate, dict) and mandate.get("ticket_conflicts"):
+            gaps.append(f"{tag}: ticket in conflitto tra fonti")
 
     if isinstance(doc.get("pending_decisions"), list) or doc.get("pending_decisions") is not None:
         C.check_pending(doc, errors)

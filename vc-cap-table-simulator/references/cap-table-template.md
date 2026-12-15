@@ -1,6 +1,6 @@
 # Modello di scheda: simulazione cap table
 
-1. **Contesto**: azienda, valuta, data analisi (`as_of`); `null` se non forniti.
+1. **Contesto**: azienda, valuta, data analisi (`as_of`); `null` se non forniti. Campi per i dati dell'utente: `declared_post_pct` per socio (dichiarata, mai calcolata), `perimeter.<voce>.details` (`amount`, `currency`, `date`, `date_text`), `round_date_text` per scenario, azioni in `CONFLITTO_FONTI` con due documenti esaminati.
 2. **Esito**: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI` o `BLOCCATO_DA_FONTI`, con `outcome_reason` se non `COMPLETO`.
 3. **Documenti**: ID `DOC-nn`, riferimento, tipo (`statuto`, `term_sheet`, `libro_soci`, `visura`, `patti_parasociali`, `dichiarazione`), data come scritta (anche parziale) con `date_precision`, `date_note` (senza data o data relativa), esaminato sì/no.
 4. **Soci**: ID `SH-nn`, nome, numero di azioni (intero > 0, `null` se non noto), quota percentuale `pct` opzionale (frazione, 0.55 = 55%; con `shares` null e `pct` valorizzato lo stato è `DICHIARATO` con riferimento, non `MANCANTE`; le quote percentuali devono sommare al 100%, altrimenti nessun calcolo), stato (sigle del [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md)), documenti e riferimento.

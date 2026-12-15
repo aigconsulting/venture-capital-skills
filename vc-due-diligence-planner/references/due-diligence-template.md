@@ -1,6 +1,6 @@
 # Modello di scheda: piano di due diligence
 
-1. **Contesto**: società, giurisdizione, tipo di operazione, stadio, data analisi (`as_of`); `null` se non forniti.
+1. **Contesto**: società, giurisdizione, tipo di operazione (senza il nome del soggetto), controparte (`counterparty` `{name, reference}` o `null`), stadio, data analisi (`as_of`); `null` se non forniti.
 2. **Esito**: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI` o `BLOCCATO_DA_FONTI`, con `outcome_reason` se non `COMPLETO`.
 3. **Aree**: le cinque aree `legale`, `finanziaria`, `tecnica`, `commerciale`, `team`, ciascuna `applicable` true/false con `reason` se false.
 4. **Documenti richiesti**: ID `DOC-nn`, area, titolo, `source` (`documento`, `dichiarazione`), `origin` (`citato_dall_utente`; `proposto_dalla_skill` per i documenti da chiedere, sempre `mancante`/`MANCANTE`), `state` (`ricevuto`, `esaminato`, `mancante`), riferimento del file, data come scritta (anche parziale) con `date_precision` (`giorno`, `mese`, `anno`), `date_kind` facoltativo (`chiusura_esercizio`, `approvazione`, `versione`, `estrazione`...), `date_note` (senza data o data relativa come «ieri»), esaminato sì/no, stato (sigle del [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md)), priorità `PROPOSTA` (`alta`, `media`, `bassa`).

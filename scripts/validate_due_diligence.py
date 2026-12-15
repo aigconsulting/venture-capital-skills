@@ -94,9 +94,10 @@ def validate(doc):
     if not isinstance(ctx, dict):
         errors.append("context: mancante")
         ctx = {}
-    for f in ("company", "jurisdiction", "transaction_type", "stage"):
-        if not _text_or_null(ctx.get(f)):
-            errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    C.check_context_text(ctx, ("company", "jurisdiction", "transaction_type", "stage"), errors)
+    cp_name = C.check_counterparty(ctx, errors)
+    if cp_name and isinstance(ctx.get("transaction_type"), str) and cp_name.lower() in ctx["transaction_type"].lower():
+        errors.append("context.transaction_type: solo il tipo di operazione; il soggetto (investitore, fondo) va in context.counterparty")
     as_of = ctx.get("as_of")
     if not _full_date(as_of):
         errors.append("context.as_of: data ISO richiesta")

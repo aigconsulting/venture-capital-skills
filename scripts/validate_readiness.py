@@ -121,9 +121,10 @@ def validate(doc):
     if not isinstance(ctx, dict):
         errors.append("context: mancante")
         ctx = {}
-    for f in ("company", "jurisdiction", "stage", "objective"):
-        if not _text_or_null(ctx.get(f)):
-            errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    C.check_context_text(ctx, ("company", "jurisdiction", "stage", "objective"), errors)
+    if isinstance(ctx.get("objective"), str) and C.AMOUNT_RE.search(ctx["objective"]):
+        errors.append("context.objective: obiettivo senza importi (l'importo del round va nella voce del fabbisogno con value e unit)")
+    C.check_counterparty(ctx, errors)
     as_of = ctx.get("as_of")
     if not _full_date(as_of):
         errors.append("context.as_of: data ISO richiesta")
@@ -173,8 +174,10 @@ def validate(doc):
         elif did in evs:
             errors.append(f"{tag}: id duplicato")
         evs[did] = d
-        if d.get("area") not in AREAS:
-            errors.append(f"{tag}.area: una tra {list(AREAS)}")
+        if d.get("area") is None:
+            pass   # ammesso solo per l'evidenza del mandato (controllo dopo il mandato)
+        elif d.get("area") not in AREAS:
+            errors.append(f"{tag}.area: una tra {list(AREAS)} (null solo per l'evidenza del mandato del soggetto)")
         elif applicable.get(d["area"]) is False:
             errors.append(f"{tag}.area: area non applicabile, nessuna evidenza richiesta")
         if not _text(d.get("title")):
@@ -215,6 +218,10 @@ def validate(doc):
             ids = ev_ids(mandate.get("evidence_ids", []), "context.mandate", "verified" if mandate.get("status") == "VERIFICATO" else False, 1 if mandate.get("status") == "VERIFICATO" else 0)
             if mandate.get("status") in ("DICHIARATO", "DA_CONFERMARE") and not _text(mandate.get("reference")):
                 errors.append("context.mandate.reference: DICHIARATO e DA_CONFERMARE richiedono un riferimento (messaggio e data)")
+    mandate_ids = set(mandate.get("evidence_ids") or []) if isinstance(mandate, dict) else set()
+    for did, d in evs.items():
+        if d.get("area") is None and did not in mandate_ids:
+            errors.append(f"{did}.area: null solo per un'evidenza citata dal mandato del soggetto (context.mandate.evidence_ids)")
 
     # metriche
     mets = {}
@@ -265,7 +272,7 @@ def validate(doc):
                 errors.append(f"{tag}.{k}: data YYYY-MM-DD, YYYY-MM, YYYY oppure null (mai testo libero)")
         if _bounds(ps) and _bounds(pe) and _bounds(ps)[0] > _bounds(pe)[1]:
             errors.append(f"{tag}: period_start successivo a period_end")
-        if value is None and (ps is not None or pe is not None):
+        if value is None and status != "CONFLITTO_FONTI" and (ps is not None or pe is not None):
             errors.append(f"{tag}: periodo senza valore (null entrambi)")
         if not _text_or_null(m.get("reference")) or not _text_or_null(m.get("reason")):
             errors.append(f"{tag}: reference e reason testo oppure null")

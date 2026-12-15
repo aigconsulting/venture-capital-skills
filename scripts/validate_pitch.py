@@ -119,9 +119,10 @@ def validate(doc):
     if not isinstance(ctx, dict):
         errors.append("context: mancante")
         ctx = {}
-    for f in ("company", "stage", "audience", "objective"):
-        if not _text_or_null(ctx.get(f)):
-            errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    C.check_context_text(ctx, ("company", "stage", "audience", "objective"), errors)
+    if isinstance(ctx.get("objective"), str) and C.AMOUNT_RE.search(ctx["objective"]):
+        errors.append("context.objective: obiettivo senza importi (l'importo del round va nella voce del fabbisogno con value e unit)")
+    C.check_counterparty(ctx, errors)
     dm = ctx.get("duration_minutes")
     if dm is not None and (isinstance(dm, bool) or not isinstance(dm, (int, float)) or not math.isfinite(dm) or dm <= 0):
         errors.append("context.duration_minutes: numero positivo oppure null")
@@ -197,6 +198,7 @@ def validate(doc):
 
     # affermazioni
     projections_without_assumptions = []
+    unit_missing = []
     claims = {}
     cl = doc.get("claims")
     if not isinstance(cl, list):
@@ -237,8 +239,18 @@ def validate(doc):
                 errors.append(f"{tag}.text: null per kind dato (il contenuto è in value e unit)")
             if value is None and c.get("unit") is not None:
                 errors.append(f"{tag}.unit: null se value è null")
-            if value is not None and not _text(c.get("unit")):
-                errors.append(f"{tag}.unit: unità richiesta quando value è presente")
+            us = c.get("unit_status")
+            if us is not None and us not in ("dichiarata", "non_indicata"):
+                errors.append(f"{tag}.unit_status: dichiarata, non_indicata oppure assente")
+            if us == "non_indicata":
+                if c.get("unit") is not None:
+                    errors.append(f"{tag}.unit: null con unit_status non_indicata (unità non detta dall'utente)")
+                if value is not None:
+                    unit_missing.append(cid)
+            elif value is not None and not _text(c.get("unit")):
+                errors.append(f"{tag}.unit: unità richiesta quando value è presente (se l'utente non la indica: unit null e unit_status non_indicata)")
+            if _text(c.get("unit")) and (len(c["unit"].split()) > 3 or C.UNKNOWN_RE.search(c["unit"])):
+                errors.append(f"{tag}.unit: unità breve (EUR, clienti, %), non una frase; unità non indicata: unit null e unit_status non_indicata")
             content_ok = value is not None
         else:
             if value is not None or c.get("unit") is not None or c.get("period_start") is not None or c.get("period_end") is not None:
@@ -246,13 +258,15 @@ def validate(doc):
             content_ok = _text(text)
         if kind == "concorrente" and sec != "concorrenza":
             errors.append(f"{tag}: kind concorrente solo nella sezione concorrenza")
+        if c.get("competitor_name") is not None and (kind != "concorrente" or not _text(c["competitor_name"])):
+            errors.append(f"{tag}.competitor_name: nome del concorrente come scritto dall'utente, solo per kind concorrente (descrizione in text)")
         ps, pe = c.get("period_start"), c.get("period_end")
         for k, v in (("period_start", ps), ("period_end", pe)):
             if v is not None and _bounds(v) is None:
                 errors.append(f"{tag}.{k}: data YYYY-MM-DD, YYYY-MM, YYYY oppure null (mai testo libero)")
         if _bounds(ps) and _bounds(pe) and _bounds(ps)[0] > _bounds(pe)[1]:
             errors.append(f"{tag}: period_start successivo a period_end")
-        if value is None and (ps is not None or pe is not None):
+        if value is None and status != "CONFLITTO_FONTI" and (ps is not None or pe is not None):
             errors.append(f"{tag}: periodo senza valore (null entrambi)")
         if not _text_or_null(c.get("reference")) or not _text_or_null(c.get("reason")) or not _text_or_null(c.get("method")):
             errors.append(f"{tag}: reference, reason e method testo oppure null")
@@ -411,6 +425,8 @@ def validate(doc):
             gaps.append(f"{cid} {st}")
     if pct and abs(sum(pct) - 100.0) > 0.01:
         gaps.append("voci dell'uso dei fondi in % che non sommano al 100%")
+    for cid in unit_missing:
+        gaps.append(f"{cid} unità non indicata")
     for cid in projections_without_assumptions:
         gaps.append(f"{cid} proiezione senza ipotesi esplicite")
     C.check_outcome(doc, errors, has_result and not subject_unknown, subject_unknown, cited_not_provided, gaps)

@@ -42,6 +42,7 @@ SH_RE = re.compile(r"^SH-\d{2,}$")
 DOC_RE = re.compile(r"^DOC-\d{2,}$")
 SCN_RE = re.compile(r"^SCN-\d{2,}$")
 SCENARIO_KINDS = {"cap_table", "solo_quota_investitore"}
+CONFLICTS = []   # fatti in CONFLITTO_FONTI raccolti durante una validazione
 TOL_FRACTION = 1e-6   # quote (frazioni)
 TOL_SUM = 1e-5        # somma delle quote
 TOL_SHARES = 1e-6     # azioni intere: regola di arrotondamento del motore, nessuna tolleranza
@@ -94,6 +95,17 @@ def _claim(tag, obj, key, docs, errors, value_ok, value_msg, alt=None):
         errors.append(f"{tag}.status: uno tra {sorted(STATUSES)}")
         return value, False
     if value is None:
+        if status == "CONFLITTO_FONTI":
+            ids = obj.get("document_ids")
+            ex = [x for x in ids or [] if isinstance(x, str) and x in docs and docs[x].get("examined") is True] \
+                if isinstance(ids, list) else []
+            if len(set(ex)) < 2:
+                errors.append(f"{tag}: CONFLITTO_FONTI richiede almeno due documenti esaminati distinti in document_ids "
+                              f"e {key} null (non si sceglie una versione)")
+            if obj.get(alt) is not None if alt else False:
+                errors.append(f"{tag}.{alt}: null con CONFLITTO_FONTI")
+            CONFLICTS.append(tag)
+            return None, False
         if alt is not None and obj.get(alt) is not None:
             if status in ("MANCANTE", "NON_APPLICABILE"):
                 errors.append(f"{tag}.status: {status} incompatibile con {alt} valorizzato (quota nota ma {key} null: usare DICHIARATO con riferimento, o VERIFICATO con documento)")
@@ -138,6 +150,7 @@ def validate(doc):
     if C.is_refusal_only(doc):
         return C.validate_refusal_only(doc)
     errors = []
+    del CONFLICTS[:]
     C.scan(doc, errors, FORBIDDEN_KEYS, VERDICT_RE,
            "nessuna valutazione di congruità, offerta equa, garanzia, previsione o consulenza di investimento")
     C.check_refused(doc, errors)
@@ -211,6 +224,9 @@ def validate(doc):
             shares[hid] = val
         else:
             holders_ok = False
+        dp = h.get("declared_post_pct")
+        if dp is not None and (not _num(dp) or not 0 < dp <= 1):
+            errors.append(f"{tag}.declared_post_pct: frazione in (0, 1] (quota post-round come dichiarata dall'utente, non calcolata) oppure null")
         p = h.get("pct")
         if p is not None:
             if not _num(p) or not 0 < p <= 1:
@@ -284,6 +300,18 @@ def validate(doc):
                 _claim(tag, item, "value", docs, errors, lambda v: True, "")
                 if item["value"] == "presenti":
                     per_present = True
+            det = item.get("details")
+            if det is not None:
+                if item["value"] != "presenti" or not isinstance(det, dict):
+                    errors.append(f"{tag}.details: solo con value presenti, oggetto {{amount, currency, date, date_text}} oppure null")
+                else:
+                    am = det.get("amount")
+                    if am is not None and (not _num(am) or am <= 0):
+                        errors.append(f"{tag}.details.amount: importo positivo come dichiarato oppure null")
+                    if not _text_or_null(det.get("currency")) or not _text_or_null(det.get("date_text")):
+                        errors.append(f"{tag}.details: currency e date_text testo oppure null")
+                    if det.get("date") is not None and C.bounds(det["date"]) is None:
+                        errors.append(f"{tag}.details.date: YYYY-MM-DD, YYYY-MM, YYYY oppure null (data relativa in date_text)")
 
     # scenari
     sl = doc.get("scenarios")
@@ -306,6 +334,8 @@ def validate(doc):
         seen.add(sid)
         if not _text(s.get("label")):
             errors.append(f"{tag}.label: richiesto")
+        if not _text_or_null(s.get("round_date_text")):
+            errors.append(f"{tag}.round_date_text: data del round come detta dall'utente (testo) oppure null")
         v, i, pt = s.get("pre_money"), s.get("investment"), s.get("pool_target_post_pct")
         for f, val in (("pre_money", v), ("investment", i)):
             if val is not None and (not _num(val) or val <= 0):
@@ -403,6 +433,15 @@ def validate(doc):
     # «fuori modello» (scenari NON_APPLICABILE) su dati di base noti
     has_result = n_producible > 0 or (n_na > 0 and na_base_ok)
     data_missing = n_data_blocked > 0 or not sl
+    source_issue = bool(CONFLICTS)
+    if CONFLICTS and not has_result:
+        # i dati di base mancano solo perché in conflitto tra documenti esaminati: BLOCCATO_DA_FONTI
+        others_missing = any(isinstance(h, dict) and h.get("shares") is None and h.get("pct") is None
+                             and h.get("status") != "CONFLITTO_FONTI" for h in hl) or not hl \
+            or (isinstance(pool, dict) and pool.get("shares") is None and pool.get("pct") is None
+                and pool.get("status") != "CONFLITTO_FONTI") \
+            or not any(isinstance(s, dict) and _num(s.get("pre_money")) and _num(s.get("investment")) for s in sl)
+        data_missing = others_missing
     gaps = []
     if n_pct_computed:
         gaps.append("quote solo percentuali (numero di azioni non noto)")
@@ -431,7 +470,9 @@ def validate(doc):
             st = t.get("status") if isinstance(t, dict) else None
             if st not in ("VERIFICATO", "DICHIARATO"):
                 gaps.append(f"{s.get('id')}.terms {st} (termini del round dichiarati con riferimento o da term sheet esaminato)")
-    C.check_outcome(doc, errors, has_result, data_missing, False, gaps)
+    for t in CONFLICTS:
+        gaps.append(f"{t} CONFLITTO_FONTI")
+    C.check_outcome(doc, errors, has_result, data_missing, source_issue, gaps)
     return errors
 
 

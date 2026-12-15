@@ -1,6 +1,6 @@
 # Modello di scheda: struttura del pitch
 
-1. **Contesto**: società, stadio, destinatari, obiettivo, durata in minuti, data analisi (`as_of`); `null` se non forniti.
+1. **Contesto**: società, stadio, destinatari, obiettivo (senza importi), controparte (`counterparty` `{name, reference}` o `null`), durata in minuti, data analisi (`as_of`); `null` se non forniti. Affermazioni: `unit_status` (`dichiarata`, `non_indicata` con `unit` `null`), `competitor_name` per i concorrenti; zero detto dall'utente = `value` 0 `DICHIARATO`.
 2. **Esito**: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI` o `BLOCCATO_DA_FONTI`, con `outcome_reason` se non `COMPLETO`.
 3. **Sezioni**: le dieci sezioni `problema`, `soluzione`, `mercato`, `concorrenza`, `modello`, `traction`, `team`, `proiezioni`, `fabbisogno`, `uso_fondi`, ciascuna `applicable` true/false con `reason` se false.
 4. **Evidenze**: ID `EV-nn`, titolo, `source` (`documento`, `dichiarazione`), `origin` (`citato_dall_utente`; `proposto_dalla_skill` per le evidenze da chiedere, sempre `mancante`/`MANCANTE`), `state` (`ricevuto`, `esaminato`, `mancante`), riferimento del file, data come scritta (`YYYY-MM-DD`, `YYYY-MM`, `YYYY` o `null`) con `date_precision` (`giorno`, `mese`, `anno`), `date_kind` facoltativo, `date_note` (senza data o data relativa), esaminata sì/no, stato (sigle del [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md)).
