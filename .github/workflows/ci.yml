@@ -23,6 +23,12 @@ jobs:
         run: python3 scripts/validate_readiness.py vc-investment-readiness/references/example-readiness.json
       - name: Validazione della struttura di pitch di esempio
         run: python3 scripts/validate_pitch.py vc-pitch-designer/references/example-pitch.json
+      - name: Validatori da una copia isolata (python3 -I, modulo comune incluso)
+        run: |
+          iso="$RUNNER_TEMP/iso"; mkdir -p "$iso"; cp -r scripts vc-* "$iso"/; cd "$iso"
+          for pair in scouting:vc-investor-scout/references/example-scouting.json cap_table:vc-cap-table-simulator/references/example-cap-table.json cap_table:vc-cap-table-simulator/references/example-cap-table-solo-percentuali.json due_diligence:vc-due-diligence-planner/references/example-due-diligence.json readiness:vc-investment-readiness/references/example-readiness.json pitch:vc-pitch-designer/references/example-pitch.json; do
+            python3 -I "scripts/validate_${pair%%:*}.py" "${pair#*:}"
+          done
       - name: Vocabolario di stati (skills-core, commit fissato)
         uses: actions/checkout@v4
         with:

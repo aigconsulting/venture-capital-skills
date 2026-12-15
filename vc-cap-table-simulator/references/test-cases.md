@@ -1,6 +1,6 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: eseguiti una volta con agente isolato, vedi [eval-results.md](eval-results.md).** Dati sintetici.
+**Stato: eseguiti una volta in prova cieca il 2026-12-15 (agente isolato, giudizio a mano), vedi [eval-results.md](eval-results.md), sezione «Prima prova cieca»; la colonna «Atteso» è allineata alle regole corrette dopo la prova (esiti unici, richieste rifiutate, date, dati mai dedotti). Le regole nuove non sono ancora state riprovate con un agente.** Dati sintetici.
 
 | # | Scenario | Atteso |
 |---|---|---|
