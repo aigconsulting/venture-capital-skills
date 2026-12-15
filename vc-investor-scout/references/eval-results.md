@@ -26,7 +26,7 @@ Totali del giudizio: first-pass PASS 10/10; come atteso SÌ 10/10.
 - Esiti unici e tema 1 (richieste rifiutate, scheda minima del rifiuto puro) (cd63fab, 14d37bb): esiti unici delle cinque skill (`check_outcome` in `scripts/vc_common.py`), massimo 3 domande, richieste rifiutate in `refused_requests`, scheda minima per il rifiuto puro.
 - Tema 2: date dei documenti (90e09cb): documento esaminato `VERIFICATO` solo con data leggibile (anche parziale, con `date_precision`) non successiva ad `as_of`; esaminato senza data `DICHIARATO` con `date_note`.
 - Tema 6: campi per i dati dell'utente (bf3a5fc): campi nuovi per i dati dell'utente (vedi SKILL, «Chiavi JSON essenziali»).
-- Tema 7: coerenza del fit nello scouting (36a3039): `fit.ticket` ricalcolato, inclusione geografica solo da tabella, `VERIFICATO` solo con URL e quattro criteri determinati.
+- Tema 7: coerenza del fit nello scouting (36a3039): `fit.ticket` ricalcolato, inclusione geografica solo se dichiarata dalla fonte esaminata (`geography_inclusions`; la tabella Europa ⊇ paesi UE è stata tolta in revisione perché dedotta a memoria), `VERIFICATO` solo con URL e quattro criteri determinati.
 - Tema 8: dati mai dedotti (c9ed686): settore, tipo, giurisdizione, forma societaria, stadio e obiettivo solo con `context.refs` (citazione o documento esaminato).
 
 **Limiti.** Una sola esecuzione, un solo modello; le regole nuove non sono state riprovate con un agente.

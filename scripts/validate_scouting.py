@@ -35,25 +35,24 @@ VERDICT_RE = re.compile(r"\bprobabilit[àa]\s+(di|che)\b|\branking\b|\bclassific
 ID_RE = re.compile(r"^INV-\d{2,}$")
 PARTIAL_DATE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
 MANDATE_FOR = {"sector": "sectors", "geography": "geographies", "stage": "stages"}
-# tabella di inclusione geografica dichiarata nello SKILL (unica deduzione ammessa): area -> paesi inclusi
-EU_COUNTRIES = {"austria", "belgio", "bulgaria", "cipro", "croazia", "danimarca", "estonia", "finlandia", "francia",
-                "germania", "grecia", "irlanda", "italia", "lettonia", "lituania", "lussemburgo", "malta", "paesi bassi",
-                "polonia", "portogallo", "repubblica ceca", "romania", "slovacchia", "slovenia", "spagna", "svezia",
-                "ungheria"}
-GEO_INCLUDES = {"europa": EU_COUNTRIES, "unione europea": EU_COUNTRIES, "ue": EU_COUNTRIES}
 
 
 def _norm(v):
     return re.sub(r"\s+", " ", v.strip().lower()) if isinstance(v, str) else None
 
 
-def geography_covered(geo, mandate_geos):
-    """La geografia dell'impresa è nel mandato: stessa voce, oppure paese incluso in un'area della tabella."""
+def geography_covered(geo, mandate_geos, inclusions=None):
+    """La geografia dell'impresa è nel mandato: stessa voce, oppure inclusa in un'area secondo `geography_inclusions`
+    letto nella fonte esaminata (area, paesi inclusi, riferimento). Nessuna inclusione dedotta dall'agente."""
     g = _norm(geo)
     if not g or not isinstance(mandate_geos, list):
         return False
-    for m in map(_norm, mandate_geos):
-        if m == g or g in GEO_INCLUDES.get(m, ()):
+    areas = set(map(_norm, mandate_geos))
+    if g in areas:
+        return True
+    for inc in inclusions or []:
+        if isinstance(inc, dict) and _norm(inc.get("area")) in areas and isinstance(inc.get("includes"), list) \
+                and g in map(_norm, inc["includes"]) and isinstance(inc.get("ref"), str) and inc["ref"].strip():
             return True
     return False
 
@@ -258,9 +257,9 @@ def validate(doc):
             elif et in ("si", "no") and fit["ticket"] != et:
                 errors.append(f"{tag}.fit.ticket: ricalcolato {et!r} da ticket_min/ticket_max e capitale richiesto, trovato {fit['ticket']!r}")
             if fit["geography"] == "si" and isinstance(mandate, dict) and mandate.get("geographies") is not None \
-                    and not geography_covered(ctx.get("geography"), mandate.get("geographies")):
+                    and not geography_covered(ctx.get("geography"), mandate.get("geographies"), mandate.get("geography_inclusions")):
                 errors.append(f"{tag}.fit.geography: 'si' solo se la geografia dell'impresa è nel mandato o inclusa in un'area "
-                              "della tabella dello SKILL (Europa e Unione europea includono i paesi UE)")
+                              "solo se la fonte esaminata lo dice (geography_inclusions con riferimento); nessuna inclusione dedotta")
             vals = [fit[c] for c in CRITERIA]
             expected = "compatibile" if all(x == "si" for x in vals) else "non_compatibile" if "no" in vals else "non_noto"
             if md.get("direct_investment") is False:

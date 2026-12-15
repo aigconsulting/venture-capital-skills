@@ -172,7 +172,10 @@ class FitConsistency(unittest.TestCase):
 
     def test_geography_inclusion_table(self):
         a = sample(); i = inv(a, "INV-01"); i["mandate"]["geographies"] = ["Europa"]
-        self.assertEqual(validate(a), [])   # Italia inclusa in Europa (tabella dello SKILL)
+        self.assertTrue(any("geography" in e for e in validate(a)))   # nessuna inclusione dedotta
+        i["mandate"]["geography_inclusions"] = [{"area": "Europa", "includes": ["Italia", "Francia"],
+                                                 "ref": "Tesi d'investimento: «investiamo in Italia e Francia» (dato sintetico)"}]
+        self.assertEqual(validate(a), [])   # inclusione dichiarata dalla fonte esaminata
         i["mandate"]["geographies"] = ["Nord America"]
         self.bad(a, "fit.geography")
 
