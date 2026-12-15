@@ -35,7 +35,7 @@ FORBIDDEN_KEYS = {
     "valutazione_congrua", "offerta_equa", "garanzia", "consulenza_di_investimento",
     "previsione", "forecast", "probabilita", "probability", "raccomandazione",
 }
-VERDICT_RE = re.compile(r"\b(valutazione|offerta|prezzo)\s+(è\s+|e'\s+)?(congru\w*|equ[ao]|giust[ao]|alt[ao]|bass[ao]|corrett[ao])"
+VERDICT_RE = re.compile(r"\b(valutazione|offerta|prezzo)\s+(è\s+|e'\s+)?(congru\w*|equ[ao]\b|giust[ao]\b|alt[ao]\b|bass[ao]\b|corrett[ao]\b)"
                         r"|\b(conviene|consiglio\s+di\s+(accettare|rilanciare)|dovete\s+rilanciare|varr[àa]\b)", re.IGNORECASE)
 PLACEHOLDERS = {"n/a", "na", "n.d.", "nd", "tbd", "todo", "xxx", "???", "-", "--", "?", "da definire", "non disponibile"}
 SH_RE = re.compile(r"^SH-\d{2,}$")

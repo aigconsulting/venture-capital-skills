@@ -650,3 +650,11 @@ class EngineAndFigures(unittest.TestCase):
         self.assertEqual(validate(a), [])
         a = sample_pct(); a["gaps"] = list(a.get("gaps") or []) + ["quota del socio A 55% da documento"]
         self.assertEqual(validate(a), [])
+
+
+class VerdictWords(unittest.TestCase):
+    def test_proper_name_is_not_a_verdict(self):
+        a = sample(); scn(a, "SCN-01")["label"] = "Offerta Altopiano Partners (fittizio), solo aritmetica"
+        self.assertEqual(validate(a), [])
+        a = sample(); scn(a, "SCN-01")["label"] = "Offerta alta per il mercato"
+        self.assertTrue(any("giudizio" in e for e in validate(a)))
