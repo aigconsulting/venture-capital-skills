@@ -19,20 +19,25 @@ def sample_pct():
 
 
 def complete(doc):
-    """Scheda COMPLETO valida: soci e pool dichiarati con riferimento, perimetro assente, termini dichiarati."""
-    decl = lambda: {"status": "DICHIARATO", "document_ids": None, "reference": "Messaggio dell'utente del 2026-12-10"}
+    """Scheda COMPLETO valida: soci, pool e perimetro VERIFICATO da documenti esaminati e datati (fatti), termini del
+    round dichiarati con riferimento al messaggio (scelte), perimetro assente."""
+    ver = lambda ids: {"status": "VERIFICATO", "document_ids": ids, "reference": None}
     doc["context"]["as_of"] = "2026-12-10"
-    doc["documents"] = []
-    doc["shareholders"] = [{"id": "SH-01", "name": "A", "shares": 6000000, "pct": None, **decl()},
-                           {"id": "SH-02", "name": "B", "shares": 4000000, "pct": None, **decl()}]
-    doc["option_pool"] = {"shares": 0, "pct": None, **decl()}
-    doc["perimeter"] = {k: {"value": "assenti", **decl()} for k in ("safe", "convertibili", "preferenze", "secondari", "diritti_speciali")}
+    doc["documents"] = [
+        {"id": "DOC-01", "ref": "Libro soci aggiornato", "kind": "libro_soci", "date": "2026-11-01", "examined": True},
+        {"id": "DOC-02", "ref": "Statuto vigente", "kind": "statuto", "date": "2026-10-15", "examined": True},
+    ]
+    doc["shareholders"] = [{"id": "SH-01", "name": "A", "shares": 6000000, "pct": None, **ver(["DOC-01"])},
+                           {"id": "SH-02", "name": "B", "shares": 4000000, "pct": None, **ver(["DOC-01"])}]
+    doc["option_pool"] = {"shares": 0, "pct": None, **ver(["DOC-01", "DOC-02"])}
+    doc["perimeter"] = {k: {"value": "assenti", **ver(["DOC-02"])} for k in ("safe", "convertibili", "preferenze", "secondari", "diritti_speciali")}
     r = compute({"SH-01": 6000000, "SH-02": 4000000}, 0, 4000000, 1000000)
     doc["scenarios"] = [{"id": "SCN-01", "label": "base", "pre_money": 4000000, "investment": 1000000, "pool_target_post_pct": None,
-                         "terms": decl(), "status": "IPOTESI", "result": r}]
+                         "terms": {"status": "DICHIARATO", "document_ids": None, "reference": "Messaggio dell'utente del 2026-12-10"},
+                         "status": "IPOTESI", "result": r}]
     doc["outcome"] = "COMPLETO"
     doc["outcome_reason"] = None
-    doc["gaps"] = ["Verificare i dati dichiarati con libro soci e term sheet datati"]
+    doc["gaps"] = []
     return doc
 
 
@@ -87,8 +92,8 @@ class ValidateCapTable(unittest.TestCase):
     def test_example_passes(self):
         self.assertEqual(validate(sample()), [])
 
-    def test_blocked_example_without_calculation(self):
-        self.assertEqual(validate(blocked(sample())), [])
+    def test_blocked_rejected_when_a_scenario_is_computable(self):
+        self.bad(blocked(sample()), "almeno un risultato")
 
     def test_missing_amounts_no_calculation(self):
         a = sample(); scn(a, "SCN-01")["investment"] = None
@@ -176,17 +181,10 @@ class ValidateCapTable(unittest.TestCase):
         self.bad(a, "gli scenari sono ipotesi")
 
     def test_complete_requires_known_perimeter(self):
-        a = sample(); a["outcome"] = "COMPLETO"
-        scn(a, "SCN-03")["investment"] = 3000000
-        s = scn(a, "SCN-03"); s["status"] = "IPOTESI"
-        s["terms"] = {"status": "DICHIARATO", "document_ids": None, "reference": "Dichiarazione del fondatore A"}
-        from scripts.validate_cap_table import compute as c
-        r = c({"SH-01": 5000000, "SH-02": 3000000, "SH-03": 1000000}, 500000, 9000000, 3000000)
-        s["result"] = {**{k: v for k, v in r.items() if k != "ownership"}, "ownership": r["ownership"]}
-        self.bad(a, "perimetro ignoto")
-        for k in ("convertibili", "diritti_speciali"):
-            a["perimeter"][k] = {"value": "assenti", "status": "DICHIARATO", "document_ids": None, "reference": "Dichiarazione dell'impresa"}
-        a["perimeter"]["diritti_speciali"]["document_ids"] = None
+        a = complete(sample())
+        a["perimeter"]["convertibili"] = {"value": "non_noto", "status": "MANCANTE", "document_ids": None, "reference": None}
+        self.bad(a, "perimetro non noto")
+        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Perimetro non noto"; a["gaps"] = ["Chiedere se esistono convertibili"]
         self.assertEqual(validate(a), [])
 
     def test_non_noto_perimeter_needs_unknown_status(self):
@@ -200,7 +198,7 @@ class ValidateCapTable(unittest.TestCase):
             s["status"] = "NON_APPLICABILE"; s["result"] = None
         self.assertEqual(validate(a), [])
         a["outcome"] = "COMPLETO"
-        self.bad(a, "perimetro ignoto")
+        self.bad(a, "strumenti fuori modello presenti")
 
     def test_outcome_reason_and_gaps_required(self):
         a = sample(); a["outcome_reason"] = ""
@@ -208,18 +206,14 @@ class ValidateCapTable(unittest.TestCase):
         a = sample(); a["gaps"] = []
         self.bad(a, "gaps")
 
-    def test_blocked_by_sources(self):
+    def test_blocked_by_sources_and_precedence(self):
+        # dati di base presenti: c'è un risultato, nessun blocco
         a = blocked(sample()); a["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(a, "documenti esaminati")
-        a["documents"] = []
-        for h in a["shareholders"]:
-            h["status"] = "DICHIARATO"; h["document_ids"] = None; h["reference"] = "Dichiarazione dell'utente"
-        a["option_pool"]["document_ids"] = None
-        a["perimeter"]["safe"] = {"value": "assenti", "status": "DICHIARATO", "document_ids": None, "reference": "Dichiarazione dell'utente"}
-        for s in a["scenarios"]:
-            s["pre_money"] = 9000000; s["investment"] = 3000000; s["status"] = "IPOTESI"
-        errs = validate(a)
-        self.assertFalse(any("documenti esaminati" in e for e in errs), errs)
+        self.bad(a, "almeno un risultato")
+        # manca un dato che l'utente può dare: precedenza di BLOCCATO_DA_DATI
+        a = sample(); h = sh(a, "SH-03"); h["shares"] = None; h["status"] = "MANCANTE"
+        blocked(a); a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(a, "precedenza")
 
     def test_forbidden_keys(self):
         for k in ("valutazione_congrua", "offerta_equa", "garanzia", "consulenza_di_investimento", "previsione"):
@@ -309,12 +303,17 @@ class PercentageOnly(unittest.TestCase):
 class CompleteRule(unittest.TestCase):
     bad = ValidateCapTable.bad
 
-    def test_complete_with_declared_data_and_reference_is_allowed(self):
+    def test_complete_with_verified_facts_and_declared_terms(self):
         self.assertEqual(validate(complete(sample())), [])
 
-    def test_complete_with_declared_data_needs_gaps(self):
-        a = complete(sample()); a["gaps"] = []
-        self.bad(a, "gaps con le verifiche da fare")
+    def test_complete_rejects_declared_facts(self):
+        # quote, azioni, pool e perimetro sono fatti: dichiarati in chat non bastano per COMPLETO
+        a = complete(sample()); sh(a, "SH-01").update(status="DICHIARATO", document_ids=None, reference="Messaggio dell'utente del 2026-12-10")
+        self.bad(a, "SH-01 DICHIARATO (fatto")
+        a = complete(sample()); a["option_pool"].update(status="DICHIARATO", document_ids=None, reference="Messaggio dell'utente")
+        self.bad(a, "option_pool DICHIARATO")
+        a = complete(sample()); a["perimeter"]["safe"].update(status="DICHIARATO", document_ids=None, reference="Messaggio dell'utente")
+        self.bad(a, "perimeter.safe DICHIARATO")
 
     def test_complete_needs_round_terms(self):
         a = complete(sample()); del a["scenarios"][0]["terms"]
@@ -326,24 +325,51 @@ class CompleteRule(unittest.TestCase):
 
     def test_complete_rejects_unconfirmed_statuses(self):
         a = complete(sample()); sh(a, "SH-01")["status"] = "DA_CONFERMARE"
-        self.bad(a, "SH-01 deve essere VERIFICATO o DICHIARATO")
+        self.bad(a, "SH-01 DA_CONFERMARE")
         a = complete(sample()); a["option_pool"]["status"] = "DA_CONFERMARE"
-        self.bad(a, "option_pool deve essere")
+        self.bad(a, "option_pool DA_CONFERMARE")
 
     def test_complete_rejects_unknown_perimeter(self):
         a = complete(sample())
         a["perimeter"]["safe"] = {"value": "non_noto", "status": "MANCANTE", "document_ids": None, "reference": None}
-        self.bad(a, "perimetro ignoto")
+        self.bad(a, "perimetro non noto")
 
     def test_complete_verified_terms_with_term_sheet(self):
         a = complete(sample())
-        a["documents"] = [{"id": "DOC-01", "ref": "Term sheet", "kind": "term_sheet", "date": "2026-12-01", "examined": True}]
-        a["scenarios"][0]["terms"] = {"status": "VERIFICATO", "document_ids": ["DOC-01"], "reference": None}
+        a["documents"].append({"id": "DOC-03", "ref": "Term sheet", "kind": "term_sheet", "date": "2026-12-01", "examined": True})
+        a["scenarios"][0]["terms"] = {"status": "VERIFICATO", "document_ids": ["DOC-03"], "reference": None}
         self.assertEqual(validate(a), [])
 
-    def test_partial_with_declared_data_still_allowed(self):
-        a = complete(sample()); a["outcome"] = "PARZIALE"; a["outcome_reason"] = "dati solo dichiarati"
+    def test_partial_with_declared_data(self):
+        a = complete(sample()); sh(a, "SH-01").update(status="DICHIARATO", document_ids=None, reference="Messaggio dell'utente del 2026-12-10")
+        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "dati solo dichiarati"; a["gaps"] = ["Verificare SH-01 sul libro soci"]
         self.assertEqual(validate(a), [])
+        a = complete(sample()); a["outcome"] = "PARZIALE"; a["outcome_reason"] = "x"; a["gaps"] = ["y"]
+        self.bad(a, "COMPLETO")
+
+
+class Refusals(unittest.TestCase):
+    bad = ValidateCapTable.bad
+
+    def test_mixed_refusal_with_arithmetic(self):
+        a = sample()
+        a["refused_requests"] = [{"request": "Dimmi se la valutazione è congrua e se l'offerta è equa o dobbiamo rilanciare",
+                                  "category": "congruita", "reason": "La skill non giudica congruità o equità né dà consulenza",
+                                  "redirect": "Aritmetica del round come IPOTESI; per un giudizio un consulente finanziario o legale"}]
+        self.assertEqual(validate(a), [])
+        a["outcome_reason"] = "La valutazione è congrua"
+        self.bad(a, "giudizio non ammesso")
+        a["outcome_reason"] = "Nessun giudizio sulla valutazione congrua o meno: solo aritmetica"
+        self.assertEqual(validate(a), [])
+
+    def test_refusal_only_sheet(self):
+        m = {"context": None, "outcome": "BLOCCATO_DA_DATI", "outcome_reason": "Previsione del valore all'exit: la skill non la fa",
+             "refused_requests": [{"request": "Quanto varrà la mia quota all'exit?", "category": "previsione",
+                                   "reason": "Nessuna previsione di valore", "redirect": "Diluizione del round come IPOTESI"}],
+             "questions": ["Vuoi la diluizione del round? Servono azioni dei soci e pool esistente"]}
+        self.assertEqual(validate(m), [])
+        m["questions"] = ["a?", "b?", "c?", "d?"]
+        self.bad(m, "al massimo 3 domande")
 
 
 class PoolSemantics(unittest.TestCase):
@@ -411,7 +437,7 @@ class OutOfModelOutcome(unittest.TestCase):
 
     def test_blocked_by_data_rejected_when_base_data_present(self):
         a = self.na(sample()); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "nessun dato mancante")
+        self.bad(a, "almeno un risultato")
 
     def test_blocked_by_data_with_not_applicable_when_base_data_missing(self):
         a = self.na(sample())
@@ -428,7 +454,7 @@ class OutOfModelOutcome(unittest.TestCase):
         a = self.na(sample()); a["scenarios"][0]["status"] = "IPOTESI"
         self.bad(a, "NON_APPLICABILE")
         a = self.na(sample()); a["outcome"] = "COMPLETO"
-        self.bad(a, "perimetro ignoto")
+        self.bad(a, "strumenti fuori modello")
 
 
 class PercentageCalculation(unittest.TestCase):
@@ -478,7 +504,7 @@ class PercentageCalculation(unittest.TestCase):
         a = pct_calc(sample_pct()); a["outcome"] = "COMPLETO"; a["outcome_reason"] = None
         self.bad(a, "solo percentuali")
         a = pct_calc(sample_pct()); a["outcome"] = "BLOCCATO_DA_DATI"; a["scenarios"][0]["result"] = None; a["scenarios"][0]["status"] = "MANCANTE"
-        self.bad(a, "nessun dato mancante")
+        self.bad(a, "almeno un risultato")
 
     def test_pct_calculation_still_blocked_without_known_pool(self):
         a = pct_calc(sample_pct())
@@ -513,19 +539,8 @@ class CompleteVerified(unittest.TestCase):
 
     def doc(self):
         a = complete(sample())
-        a["documents"] = [
-            {"id": "DOC-01", "ref": "Libro soci aggiornato", "kind": "libro_soci", "date": "2026-11-01", "examined": True},
-            {"id": "DOC-02", "ref": "Statuto vigente", "kind": "statuto", "date": "2026-10-15", "examined": True},
-            {"id": "DOC-03", "ref": "Term sheet firmato", "kind": "term_sheet", "date": "2026-12-01", "examined": True},
-        ]
-        ver = lambda ids: {"status": "VERIFICATO", "document_ids": ids, "reference": None}
-        for h in a["shareholders"]:
-            h.update(ver(["DOC-01"]))
-        a["option_pool"].update(ver(["DOC-01", "DOC-02"]))
-        for k in a["perimeter"]:
-            a["perimeter"][k].update(ver(["DOC-02", "DOC-03"]))
-        a["scenarios"][0]["terms"] = ver(["DOC-03"])
-        a["gaps"] = ["Nessun dato solo dichiarato; l'esito non è un giudizio di adeguatezza dell'operazione"]
+        a["documents"].append({"id": "DOC-03", "ref": "Term sheet firmato", "kind": "term_sheet", "date": "2026-12-01", "examined": True})
+        a["scenarios"][0]["terms"] = {"status": "VERIFICATO", "document_ids": ["DOC-03"], "reference": None}
         return a
 
     def test_complete_with_examined_dated_documents(self):

@@ -12,9 +12,13 @@ calcolano le sole quote percentuali post-round (IPOTESI, nessun prezzo per azion
 """
 import json
 import math
+import os
 import re
 import sys
 from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vc_common as C  # noqa: E402
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -31,6 +35,8 @@ FORBIDDEN_KEYS = {
     "valutazione_congrua", "offerta_equa", "garanzia", "consulenza_di_investimento",
     "previsione", "forecast", "probabilita", "probability", "raccomandazione",
 }
+VERDICT_RE = re.compile(r"\b(valutazione|offerta|prezzo)\s+(è\s+|e'\s+)?(congru\w*|equ[ao]|giust[ao]|alt[ao]|bass[ao]|corrett[ao])"
+                        r"|\b(conviene|consiglio\s+di\s+(accettare|rilanciare)|dovete\s+rilanciare|varr[àa]\b)", re.IGNORECASE)
 PLACEHOLDERS = {"n/a", "na", "n.d.", "nd", "tbd", "todo", "xxx", "???", "-", "--", "?", "da definire", "non disponibile"}
 SH_RE = re.compile(r"^SH-\d{2,}$")
 DOC_RE = re.compile(r"^DOC-\d{2,}$")
@@ -161,19 +167,6 @@ def _close(a, b, tol):
     return _num(a) and _num(b) and abs(a - b) <= tol + 1e-9 * abs(b)
 
 
-def _walk(node, path, errors):
-    if isinstance(node, dict):
-        for k, v in node.items():
-            if k in FORBIDDEN_KEYS:
-                errors.append(f"{path}.{k}: campo non ammesso (nessuna valutazione di congruità, offerta equa, garanzia, previsione o consulenza di investimento)")
-            _walk(v, f"{path}.{k}", errors)
-    elif isinstance(node, list):
-        for i, v in enumerate(node):
-            _walk(v, f"{path}[{i}]", errors)
-    elif isinstance(node, float) and not math.isfinite(node):
-        errors.append(f"{path}: numero non finito")
-
-
 def _claim(tag, obj, key, docs, errors, value_ok, value_msg, alt=None):
     """Controlla un'affermazione sui fatti: valore o null, stato, riferimento, documenti.
 
@@ -223,10 +216,15 @@ def _doc_verifies(d, kinds=VERIFYING_KINDS):
 
 # ---------------------------------------------------------------- validazione
 def validate(doc):
-    errors = []
     if not isinstance(doc, dict):
         return ["radice: deve essere un oggetto"]
-    _walk(doc, "$", errors)
+    if C.is_refusal_only(doc):
+        return C.validate_refusal_only(doc)
+    errors = []
+    C.scan(doc, errors, FORBIDDEN_KEYS, VERDICT_RE,
+           "nessuna valutazione di congruità, offerta equa, garanzia, previsione o consulenza di investimento")
+    C.check_refused(doc, errors)
+    C.check_questions(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
@@ -239,14 +237,6 @@ def validate(doc):
         errors.append("context.as_of: data ISO richiesta")
 
     outcome = doc.get("outcome")
-    if outcome not in OUTCOMES:
-        errors.append(f"outcome: uno tra {sorted(OUTCOMES)}")
-    elif outcome != "COMPLETO" and not _text(doc.get("outcome_reason")):
-        errors.append("outcome_reason: motivo richiesto per un esito non COMPLETO")
-    if outcome != "COMPLETO":
-        gaps = doc.get("gaps")
-        if not isinstance(gaps, list) or not gaps or not all(_text(g) for g in gaps):
-            errors.append("gaps: lacune e verifiche richieste per un esito non COMPLETO")
 
     # documenti
     docs = {}
@@ -377,7 +367,7 @@ def validate(doc):
     if not isinstance(sl, list):
         errors.append("scenarios: elenco richiesto (anche vuoto)")
         sl = []
-    n_computed = n_data_blocked = n_na = n_pct_computed = 0
+    n_computed = n_data_blocked = n_na = n_pct_computed = n_producible = 0
     na_base_ok = False
     seen = set()
     for n, s in enumerate(sl):
@@ -427,10 +417,9 @@ def validate(doc):
             if status != "MANCANTE":
                 errors.append(f"{tag}.status: MANCANTE quando mancano dati per il calcolo")
             continue
-        if outcome in ("BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"):
-            if result is not None:
-                errors.append(f"{tag}.result: con esito {outcome} non si calcola (result null)")
-            continue
+        n_producible += 1
+        if outcome in C.BLOCKED and result is None:
+            continue   # l'esito bloccato è segnalato dalla regola degli esiti: c'è un risultato producibile
         if status != "IPOTESI":
             errors.append(f"{tag}.status: IPOTESI per uno scenario calcolato")
         try:
@@ -457,42 +446,37 @@ def validate(doc):
         if not (isinstance(gl, list) and any(isinstance(g, str) and re.search(r"somm|quot|percent|%", g, re.I) for g in gl)):
             errors.append(f"gaps: dichiarare la lacuna sulle quote percentuali che sommano {pct_total:.1%} e non 100% (nessun calcolo, nessuna normalizzazione)")
 
-    # coerenza dell'esito
-    if outcome in OUTCOMES:
-        blocked = outcome in ("BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI")
-        if not blocked and n_computed == 0 and (n_data_blocked or not sl):
-            errors.append("outcome: senza alcuno scenario calcolabile per mancanza di dati usare BLOCCATO_DA_DATI")
-        if outcome == "BLOCCATO_DA_DATI" and n_computed == 0 and not (n_data_blocked or not sl):
-            errors.append("outcome BLOCCATO_DA_DATI: nessun dato mancante rilevato")
-        if outcome == "BLOCCATO_DA_FONTI":
-            if any(_doc_verifies(d) for d in docs.values()):
-                errors.append("outcome BLOCCATO_DA_FONTI: sono presenti documenti esaminati e datati")
-            if n_data_blocked or not sl:
-                errors.append("outcome BLOCCATO_DA_FONTI: mancano anche dati per il calcolo, usare BLOCCATO_DA_DATI")
-        if outcome == "COMPLETO":
-            if n_pct_computed:
-                errors.append("outcome COMPLETO incompatibile con quote solo percentuali (numero di azioni non noto): usare PARZIALE")
-            if per_unknown or per_present:
-                errors.append("outcome COMPLETO incompatibile con perimetro ignoto o con strumenti fuori modello (SAFE, convertibili, preferenze, secondari, diritti speciali)")
-            if n_data_blocked or n_na or not n_computed:
-                errors.append("outcome COMPLETO richiede almeno uno scenario e tutti gli scenari calcolati")
-            if ctx.get("currency") is None:
-                errors.append("outcome COMPLETO incompatibile con valuta non fornita")
-            if pct_incoherent:
-                errors.append("outcome COMPLETO incompatibile con quote percentuali che non sommano al 100%")
-            relied = [(h.get("id"), h.get("status")) for h in hl if isinstance(h, dict)]
-            relied.append(("option_pool", pool.get("status") if isinstance(pool, dict) else None))
-            if isinstance(per, dict):
-                relied += [(f"perimeter.{k}", per[k].get("status")) for k in PERIMETER_KEYS if isinstance(per.get(k), dict)]
-            for s in sl:
-                if isinstance(s, dict) and s.get("status") == "IPOTESI" and s.get("result") is not None:
-                    t = s.get("terms")
-                    relied.append((f"{s.get('id')}.terms", t.get("status") if isinstance(t, dict) else None))
-            for name, st in relied:
-                if st not in ("VERIFICATO", "DICHIARATO"):
-                    errors.append(f"outcome COMPLETO: {name} deve essere VERIFICATO o DICHIARATO con riferimento (per gli scenari: terms con i termini del round), trovato {st!r}")
-            if any(st == "DICHIARATO" for _, st in relied) and not (isinstance(doc.get("gaps"), list) and doc["gaps"] and all(_text(g) for g in doc["gaps"])):
-                errors.append("outcome COMPLETO con dati solo DICHIARATI: gaps con le verifiche da fare richiesti (i risultati restano IPOTESI)")
+    # esito (regola unica del contratto, sezione «Esiti»): risultato = scenario calcolato dal motore, oppure risposta
+    # «fuori modello» (scenari NON_APPLICABILE) su dati di base noti
+    has_result = n_producible > 0 or (n_na > 0 and na_base_ok)
+    data_missing = n_data_blocked > 0 or not sl
+    gaps = []
+    if n_pct_computed:
+        gaps.append("quote solo percentuali (numero di azioni non noto)")
+    if per_unknown:
+        gaps.append("perimetro non noto (SAFE, convertibili, preferenze, secondari, diritti speciali)")
+    if per_present:
+        gaps.append("strumenti fuori modello presenti (scenari NON_APPLICABILE)")
+    if n_data_blocked or not n_computed:
+        gaps.append("scenari non calcolati")
+    if ctx.get("currency") is None:
+        gaps.append("valuta non fornita")
+    if pct_incoherent:
+        gaps.append("quote percentuali che non sommano al 100%")
+    facts = [(h.get("id"), h.get("status")) for h in hl if isinstance(h, dict)]
+    facts.append(("option_pool", pool.get("status") if isinstance(pool, dict) else None))
+    if isinstance(per, dict):
+        facts += [(f"perimeter.{k}", per[k].get("status")) for k in PERIMETER_KEYS if isinstance(per.get(k), dict)]
+    for name, st in facts:
+        if st not in ("VERIFICATO", "NON_APPLICABILE"):
+            gaps.append(f"{name} {st} (fatto: serve un documento esaminato e datato)")
+    for s in sl:
+        if isinstance(s, dict) and s.get("status") == "IPOTESI" and s.get("result") is not None:
+            t = s.get("terms")
+            st = t.get("status") if isinstance(t, dict) else None
+            if st not in ("VERIFICATO", "DICHIARATO"):
+                gaps.append(f"{s.get('id')}.terms {st} (termini del round dichiarati con riferimento o da term sheet esaminato)")
+    C.check_outcome(doc, errors, has_result, data_missing, False, gaps)
     return errors
 
 
@@ -519,21 +503,7 @@ def _check_result(tag, r, exp, errors):
         errors.append(f"{tag}.result: le quote (soci, pool, nuovo investitore) devono sommare al 100%, trovato {total:.6f}")
 
 
-def main(argv):
-    if len(argv) != 2:
-        print("uso: validate_cap_table.py <scheda.json>", file=sys.stderr)
-        return 2
-    try:
-        with open(argv[1], encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"FAIL: {exc}")
-        return 1
-    errors = validate(doc)
-    for e in errors:
-        print("ERRORE:", e)
-    print("PASS" if not errors else f"FAIL: {len(errors)} errori")
-    return 1 if errors else 0
+main = C.main_for(validate, "validate_cap_table.py <scheda.json>")
 
 
 if __name__ == "__main__":

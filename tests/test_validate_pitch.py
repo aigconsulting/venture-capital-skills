@@ -335,17 +335,24 @@ class ValidatePitch(unittest.TestCase):
 
     def test_complete_rejected_with_unexamined_or_missing_evidence(self):
         a = complete(); a["evidence"].append(dict(ev(sample(), "EV-04")))
-        self.bad(a, "non esaminata")
+        self.bad(a, "EV-04 ricevuto/DA_CONFERMARE")
         a = complete(); a["evidence"].append(dict(ev(sample(), "EV-06")))
         self.bad(a, "COMPLETO")
 
     def test_complete_rejected_with_weak_claims_or_empty_section(self):
         a = complete(); cl(a, "CL-02").update(status="DA_CONFERMARE")
-        self.bad(a, "servono affermazioni")
-        a = complete(); cl(a, "CL-02").update(status="MANCANTE", text=None, reference=None)
-        self.bad(a, "la sezione soluzione non ha alcuna affermazione")
+        self.bad(a, "CL-02 DA_CONFERMARE")
+        a = complete(); cl(a, "CL-02").update(status="MANCANTE", text=None)
+        self.bad(a, "sezione soluzione senza affermazioni")
         a = complete(); cl(a, "CL-02").update(status="IPOTESI", assumption_ids=["IPO-01"])
-        self.bad(a, "servono affermazioni")
+        self.bad(a, "CL-02 IPOTESI")
+
+    def test_complete_facts_need_verified(self):
+        # un dato di traction (clienti, ricavi) è un fatto: dichiarato in chat non basta per COMPLETO
+        a = complete(); cl(a, "CL-06").update(kind="dato", label="Clienti paganti", text=None, value=12, unit="clienti")
+        self.bad(a, "CL-06 DICHIARATO (fatto: serve VERIFICATO)")
+        cl(a, "CL-06").update(status="VERIFICATO", evidence_ids=["EV-01"], reference=None)
+        self.assertEqual(validate(a), [])
 
     def test_complete_use_of_funds_must_sum_to_100(self):
         a = complete()
@@ -361,11 +368,11 @@ class ValidatePitch(unittest.TestCase):
     def test_blocked_outcomes(self):
         self.assertEqual(validate(blocked_data()), [])
         a = blocked_data(); a["outcome"] = "PARZIALE"
-        self.bad(a, "ignoti")
+        self.bad(a, "nessun risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "società e stadio sono noti")
+        self.bad(a, "almeno un risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(a, "incompatibile con evidenze esaminate")
+        self.bad(a, "almeno un risultato")
         # nessun dato fornito, solo documenti citati e non esaminati
         a = sample()
         for e in a["evidence"]:
@@ -390,12 +397,27 @@ class ValidatePitch(unittest.TestCase):
                             "value": None, "unit": None, "period_start": None, "period_end": None, "status": "DICHIARATO", "evidence_ids": [], "assumption_ids": [],
                             "reference": "msg 2026-02-28", "reason": None})
         next(s for s in b["slides"] if s["section"] == "uso_fondi")["claim_ids"].append("CL-90")
-        self.bad(b, "affermazioni VERIFICATO o DICHIARATO")
+        self.bad(b, "almeno un risultato")
         c = copy.deepcopy(a)
         for e in c["evidence"]:
             if e["origin"] == "citato_dall_utente":
                 e.update(origin="proposto_dalla_skill", state="mancante", ref=None, date=None, status="MANCANTE", reference=None)
-        self.bad(c, "citata dall'utente e non esaminata")
+        self.bad(c, "BLOCCATO_DA_DATI")
+        c["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(c), [])
+
+    def test_refusals_and_questions(self):
+        a = sample()
+        a["refused_requests"] = [{"request": "Dimmi se il pitch è vincente e la probabilità di chiudere il round",
+                                  "category": "giudizio", "reason": "La skill non giudica il pitch né stima probabilità",
+                                  "redirect": "Scaletta proposta con affermazioni e stati"}]
+        self.assertEqual(validate(a), [])
+        a["questions"] = ["a?", "b?", "c?", "d?"]
+        self.bad(a, "al massimo 3 domande")
+        m = {"context": None, "outcome": "BLOCCATO_DA_DATI", "outcome_reason": "Solo richieste che la skill rifiuta",
+             "refused_requests": [{"request": "Inventa una testimonianza", "category": "dati_inventati",
+                                   "reason": "La skill non inventa contenuti", "redirect": None}]}
+        self.assertEqual(validate(m), [])
 
     # niente valutazioni
     def test_no_valuation_probability_or_verdict(self):

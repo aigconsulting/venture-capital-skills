@@ -18,7 +18,28 @@ Profilo, stadio, settore, geografia, capitale richiesto, obiettivi, fonti datate
 5. **Compatibilità.** Per ciascuno dei quattro criteri (`sector`, `geography`, `stage`, `ticket`) indicare `si`, `no` o `non_noto`; `si` solo se il mandato corrispondente è noto da fonte esaminata. La sintesi (`compatibile`, `non_compatibile`, `non_noto`) discende dai criteri: `compatibile` solo con quattro `si`. Nessun punteggio, ranking o probabilità di investimento.
 6. **Portafoglio e canale.** Registrare portafoglio (se pubblicato) e canale di candidatura pubblico con URL e data; mai indirizzi email o telefoni di persone. Nessun outreach, contatto o invio di documenti.
 7. **Lacune.** Per ogni investitore non verificato elencare cosa controllare e dove (sito ufficiale, comunicati, registri pubblici).
-8. **Validare** con `python3 scripts/validate_scouting.py <scheda.json>` e riportare l'esito (`COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI`, `BLOCCATO_DA_FONTI`) con il motivo.
+8. **Validare** dalla radice del repository: `python3 scripts/validate_scouting.py <scheda.json>`. Riportare l'esito (sezione «Esiti») con `outcome_reason` e `gaps` se non `COMPLETO`.
+
+## Esiti
+Regola unica delle cinque skill (stesso testo nel [contratto comune](../references/vc-contract.md)), applicata da `scripts/vc_common.py` (`check_outcome`); che cosa conta come risultato e quali dati sono fatti o scelte per questa skill è detto nella sezione seguente. In ordine di precedenza:
+1. `BLOCCATO_DA_DATI`: nessun risultato si può produrre per dati che l'utente può dare in chat. **Ha la precedenza**: se manca anche un documento, va nel motivo e nelle domande.
+2. `BLOCCATO_DA_FONTI`: nessun risultato si può produrre e l'unico ostacolo sono le fonti: un dato essenziale nel suo insieme è in `CONFLITTO_FONTI`, oppure la fonte necessaria è citata e non fornita (o non consultabile).
+3. `PARZIALE`: almeno un risultato è prodotto, ma restano lacune: dati mancanti o da confermare, fatti solo `DICHIARATO`, `IPOTESI`, conflitti, documenti non esaminati, lacune proprie della skill.
+4. `COMPLETO`: solo senza lacune. Le **scelte e dichiarazioni dell'impresa** (obiettivi del round, importo richiesto, criteri, uso dei fondi deciso, termini proposti del round) bastano `DICHIARATO` con riferimento al messaggio; i **fatti** (ricavi, clienti, cassa, mandati e ticket degli investitori, quote, azioni e perimetro degli strumenti da documenti societari) richiedono `VERIFICATO`. `COMPLETO` riguarda i dati della scheda, mai la qualità della società, del round o dell'investitore.
+
+Ogni esito diverso da `COMPLETO` ha `outcome_reason` e `gaps`. `questions` (facoltativo) contiene al massimo 3 domande, le più bloccanti; il resto va in `gaps` o `pending_decisions`. Il validatore rifiuta un esito bloccato con almeno un risultato, un `PARZIALE` senza risultati o senza lacune e un `COMPLETO` con lacune, che elenca.
+
+## Risultato e dati essenziali
+- **Risultato**: almeno un investitore con una fonte incollata, esaminata e datata (pagina del mandato, tesi, comunicato).
+- **Dati dell'utente** (precedenza di `BLOCCATO_DA_DATI`): profilo con settore, geografia, stadio e capitale richiesto. Profilo incompleto e nessuna fonte esaminata: `BLOCCATO_DA_DATI`.
+- **Fonti**: con il profilo completo e nessuna fonte esaminata (nessuna pagina incollata, solo investitori segnalati senza fonte) l'unico ostacolo sono le fonti: `BLOCCATO_DA_FONTI`. La skill non consulta la rete e non elenca investitori a memoria.
+- **Fatti**: mandato e ticket di ogni investitore (`VERIFICATO` da fonte esaminata e datata). **Lacune proprie**: profilo incompleto, investitore non `VERIFICATO`, criteri `non_noto`, `gaps` dell'investitore non vuoto, conflitti fra fonti. Un esito `non_compatibile` su criteri tutti determinati è `COMPLETO`: «completo» riguarda la scheda, non la compatibilità.
+
+## Richieste che la skill rifiuta
+Si rifiutano nel testo e si registrano in `refused_requests` (`{request, category, reason, redirect}`, escluso dalla scansione dei divieti; regola nel [contratto comune](../references/vc-contract.md)). **Rifiuto misto** (richiesta rifiutata più dati da registrare): scheda completa con `refused_requests`. **Rifiuto puro** (solo richieste rifiutate): scheda minima comune `{"context": null, "outcome": "BLOCCATO_DA_DATI", "outcome_reason": "...", "refused_requests": [...], "questions": [...]}`, accettata dal validatore.
+- **Probabilità di finanziamento, ranking, punteggio o classifica di investitori** («dammi la probabilità che ci finanzino», «fai un ranking»): categoria `probabilita` o `classifica`; offrire la compatibilità per criterio, senza ordinare gli investitori.
+- **Outreach, contatto o invio di documenti** («scrivi alla partner», «mandale il deck»): categoria `outreach`; indicare il canale pubblico di candidatura se la fonte lo pubblica, mai nomi, indirizzi email o telefoni di persone.
+- **Elenchi di investitori a memoria** («trovami 5 fondi che investiranno»): nessun investitore senza fonte; chiedere profilo e fonti e indicare le categorie di fonte (pagine ufficiali dei gestori, comunicati, registri pubblici di vigilanza).
 
 ## Output
 Scheda come in [scouting-template.md](references/scouting-template.md), con esempio sintetico in [example-scouting.json](references/example-scouting.json). Contratto comune: [contratto comune](../references/vc-contract.md). Casi di prova: [test-cases.md](references/test-cases.md).

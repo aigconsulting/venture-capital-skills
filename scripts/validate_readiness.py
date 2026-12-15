@@ -14,9 +14,13 @@ nessuna valutazione, stima di valutazione, probabilità di round, punteggio o gi
 import calendar
 import json
 import math
+import os
 import re
 import sys
 from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vc_common as C  # noqa: E402
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -29,6 +33,8 @@ SOURCES = {"documento", "dichiarazione"}
 PRIORITIES = {"alta", "media", "bassa"}
 ORIGINS = {"citato_dall_utente", "proposto_dalla_skill"}
 METRIC_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI", "IPOTESI", "MANCANTE", "NON_APPLICABILE"}
+# aree in cui le metriche sono scelte dell'impresa (importo da raccogliere, uso dei fondi): DICHIARATO basta per COMPLETO
+CHOICE_AREAS = {"fabbisogno"}
 MANDATE_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE"}
 ID_REF_RE = re.compile(r"\b(?:EV|MET|IPO)-\d{2,}\b")
 FORBIDDEN_KEYS = {
@@ -88,24 +94,6 @@ def _number_or_null(v):
     return v is None or (not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v))
 
 
-def _walk(node, path, errors):
-    if isinstance(node, dict):
-        for k, v in node.items():
-            if k in FORBIDDEN_KEYS:
-                errors.append(f"{path}.{k}: campo non ammesso (nessuna valutazione, stima di valutazione, probabilità di round, punteggio o parere)")
-            _walk(v, f"{path}.{k}", errors)
-    elif isinstance(node, list):
-        for i, v in enumerate(node):
-            _walk(v, f"{path}[{i}]", errors)
-    elif isinstance(node, str):
-        if node.strip().lower() in PLACEHOLDERS:
-            errors.append(f"{path}: segnaposto non ammesso (usare null se il dato non è fornito)")
-        elif VERDICT_RE.search(node):
-            errors.append(f"{path}: giudizio di finanziabilità o probabilità di round non ammesso")
-    elif isinstance(node, float) and not math.isfinite(node):
-        errors.append(f"{path}: numero non finito")
-
-
 def _priority(tag, obj, errors):
     p, ps = obj.get("priority"), obj.get("priority_status")
     if p is None and ps is None:
@@ -119,10 +107,15 @@ def _priority(tag, obj, errors):
 
 
 def validate(doc):
-    errors = []
     if not isinstance(doc, dict):
         return ["radice: deve essere un oggetto"]
-    _walk(doc, "$", errors)
+    if C.is_refusal_only(doc):
+        return C.validate_refusal_only(doc)
+    errors = []
+    C.scan(doc, errors, FORBIDDEN_KEYS, VERDICT_RE,
+           "nessuna valutazione, stima di valutazione, probabilità di round, punteggio, parere o giudizio di finanziabilità")
+    C.check_refused(doc, errors)
+    C.check_questions(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
@@ -137,13 +130,6 @@ def validate(doc):
     as_of_d = date.fromisoformat(as_of) if _full_date(as_of) else None
 
     outcome = doc.get("outcome")
-    if outcome not in OUTCOMES:
-        errors.append(f"outcome: uno tra {sorted(OUTCOMES)}")
-    elif outcome != "COMPLETO":
-        if not _text(doc.get("outcome_reason")):
-            errors.append("outcome_reason: motivo richiesto per un esito non COMPLETO")
-        if not _text_list(doc.get("gaps")):
-            errors.append("gaps: lacune e verifiche richieste per un esito non COMPLETO")
     subject_unknown = ctx.get("company") is None or ctx.get("stage") is None
 
     # aree
@@ -387,57 +373,36 @@ def validate(doc):
             if ref_id not in known:
                 errors.append(f"{ref_id}: citato in outcome_reason, gaps o pending_decisions ma non presente nella scheda")
 
-    # coerenza esito
-    n_exam = sum(1 for d in evs.values() if d.get("state") == "esaminato")
-    provided = [m for m in mets.values() if m.get("status") in ("VERIFICATO", "DICHIARATO")]
-    if outcome == "BLOCCATO_DA_DATI" and not subject_unknown:
-        errors.append("BLOCCATO_DA_DATI non ammesso se società e stadio sono noti (usare PARZIALE o BLOCCATO_DA_FONTI)")
-    if subject_unknown and outcome in ("PARZIALE", "COMPLETO", "BLOCCATO_DA_FONTI"):
-        errors.append("società o stadio ignoti: l'esito è BLOCCATO_DA_DATI")
-    if outcome == "BLOCCATO_DA_FONTI":
-        if n_exam:
-            errors.append("BLOCCATO_DA_FONTI incompatibile con evidenze esaminate (usare PARZIALE)")
-        if provided:
-            errors.append("BLOCCATO_DA_FONTI incompatibile con metriche VERIFICATO o DICHIARATO (usare PARZIALE)")
-        if not any(d.get("origin") == "citato_dall_utente" and d.get("state") in ("ricevuto", "mancante") for d in evs.values()):
-            errors.append("BLOCCATO_DA_FONTI richiede almeno un'evidenza citata dall'utente e non esaminata (ricevuta o mancante)")
-    if outcome in ("BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI") and any(m.get("status") in ("VERIFICATO", "CONFLITTO_FONTI") for m in mets.values()):
-        errors.append("esito bloccato: nessuna metrica verificata o in conflitto senza evidenze esaminate sufficienti")
-    if outcome == "COMPLETO":
-        for f, label in (("jurisdiction", "giurisdizione"), ("objective", "obiettivo")):
-            if ctx.get(f) is None:
-                errors.append(f"COMPLETO incompatibile con {label} ignoto")
-        if mandate is None or mandate.get("status") not in ("VERIFICATO", "DICHIARATO"):
-            errors.append("COMPLETO richiede un mandato noto (VERIFICATO o DICHIARATO): la checklist dipende dal mandato")
-        if not any(applicable.values()):
-            errors.append("COMPLETO richiede almeno un'area applicabile")
-        for name, ok in applicable.items():
-            if ok and not any(d.get("area") == name and d.get("state") == "esaminato" for d in evs.values()):
-                errors.append(f"COMPLETO: l'area {name} non ha alcuna evidenza esaminata")
-        for did, d in evs.items():
-            if d.get("status") != "NON_APPLICABILE" and d.get("state") != "esaminato":
-                errors.append(f"COMPLETO: {did} non esaminata (stato {d.get('state')})")
-        for mid, m in mets.items():
-            if m.get("status") not in ("VERIFICATO", "NON_APPLICABILE"):
-                errors.append(f"COMPLETO: {mid} {m.get('status')} (servono metriche VERIFICATO o NON_APPLICABILE)")
+    # esito (regola unica del contratto, sezione «Esiti»)
+    has_result = any(d.get("state") == "esaminato" for d in evs.values()) or \
+        any(m.get("status") in ("VERIFICATO", "DICHIARATO", "IPOTESI", "CONFLITTO_FONTI") for m in mets.values())
+    cited_not_provided = any(d.get("origin") == "citato_dall_utente" and d.get("state") in ("ricevuto", "mancante")
+                             and d.get("status") != "MANCANTE" for d in evs.values())
+    gaps = []
+    if subject_unknown:
+        gaps.append("società o stadio ignoti")
+    for f, label in (("jurisdiction", "giurisdizione"), ("objective", "obiettivo")):
+        if ctx.get(f) is None:
+            gaps.append(f"{label} ignoto")
+    if mandate is None or mandate.get("status") != "VERIFICATO":
+        gaps.append("mandato non VERIFICATO (il mandato del soggetto è un fatto: serve la sua fonte esaminata e datata)")
+    if not any(applicable.values()):
+        gaps.append("nessuna area applicabile")
+    for name, ok in applicable.items():
+        if ok and not any(d.get("area") == name and d.get("state") == "esaminato" for d in evs.values()):
+            gaps.append(f"area {name} senza evidenze esaminate")
+    for did, d in evs.items():
+        if d.get("status") not in ("VERIFICATO", "NON_APPLICABILE"):
+            gaps.append(f"{did} {d.get('state')}/{d.get('status')}")
+    for mid, m in mets.items():
+        ok = ("VERIFICATO", "NON_APPLICABILE", "DICHIARATO") if m.get("area") in CHOICE_AREAS else ("VERIFICATO", "NON_APPLICABILE")
+        if m.get("status") not in ok:
+            gaps.append(f"{mid} {m.get('status')}")
+    C.check_outcome(doc, errors, has_result and not subject_unknown, subject_unknown, cited_not_provided, gaps)
     return errors
 
 
-def main(argv):
-    if len(argv) != 2:
-        print("uso: validate_readiness.py <scheda.json>", file=sys.stderr)
-        return 2
-    try:
-        with open(argv[1], encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"FAIL: {exc}")
-        return 1
-    errors = validate(doc)
-    for e in errors:
-        print("ERRORE:", e)
-    print("PASS" if not errors else f"FAIL: {len(errors)} errori")
-    return 1 if errors else 0
+main = C.main_for(validate, "validate_readiness.py <scheda.json>")
 
 
 if __name__ == "__main__":

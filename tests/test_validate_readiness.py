@@ -288,37 +288,48 @@ class ValidateReadiness(unittest.TestCase):
             a = complete(); a["context"][f] = None
             self.bad(a, "ignoto")
 
-    def test_complete_requires_known_mandate(self):
+    def test_complete_requires_verified_mandate(self):
         a = complete(); a["context"]["mandate"] = None
-        self.bad(a, "mandato noto")
+        self.bad(a, "mandato non VERIFICATO")
         a = complete(); a["context"]["mandate"]["status"] = "DA_CONFERMARE"; a["context"]["mandate"]["reference"] = "msg 2026-02-28"
-        self.bad(a, "mandato noto")
+        self.bad(a, "mandato non VERIFICATO")
+        # il mandato del soggetto è un fatto: dichiarato in chat non basta per COMPLETO
         a = complete(); a["context"]["mandate"] = {"text": "Mandato dichiarato", "status": "DICHIARATO", "reference": "msg 2026-02-28", "evidence_ids": []}
-        self.assertEqual(validate(a), [])
+        self.bad(a, "mandato non VERIFICATO")
 
     def test_complete_rejected_with_unexamined_or_missing_evidence(self):
         a = complete(); ev(a, "EV-02").update(state="ricevuto", examined=False, status="DA_CONFERMARE")
-        self.bad(a, "non esaminata")
-        a = complete(); ev(a, "EV-02").update(state="mancante", ref=None, date=None, examined=False, status="MANCANTE")
+        self.bad(a, "EV-02 ricevuto/DA_CONFERMARE")
+        a = complete(); ev(a, "EV-02").update(state="mancante", ref=None, date=None, date_precision=None, examined=False,
+                                              status="MANCANTE", reference="msg 2026-02-28")
         self.bad(a, "COMPLETO")
 
-    def test_complete_rejected_with_unverified_metrics_or_uncovered_area(self):
+    def test_complete_rejected_with_unverified_facts_or_uncovered_area(self):
         a = complete(); met(a, "MET-01").update(status="DICHIARATO", evidence_ids=[], reference="msg 2026-02-28")
-        self.bad(a, "servono metriche VERIFICATO")
+        self.bad(a, "MET-01 DICHIARATO")
         a = complete(); a["evidence"] = [x for x in a["evidence"] if x["area"] != "runway"]
-        self.bad(a, "area runway non ha alcuna evidenza esaminata")
+        self.bad(a, "area runway senza evidenze esaminate")
+
+    def test_complete_accepts_declared_choices(self):
+        # importo da raccogliere: scelta dell'impresa, DICHIARATO con riferimento basta
+        a = complete()
+        a["metrics"].append({"id": "MET-02", "area": "fabbisogno", "name": "Importo da raccogliere", "origin": "citato_dall_utente",
+                             "value": 1500000, "unit": "EUR", "period_start": None, "period_end": None, "status": "DICHIARATO",
+                             "evidence_ids": [], "assumption_ids": [], "reference": "Messaggio dell'utente del 2026-02-28",
+                             "reason": None, "note": None})
+        self.assertEqual(validate(a), [])
 
     def test_blocked_outcomes(self):
         self.assertEqual(validate(blocked_data()), [])
         a = blocked_data(); a["outcome"] = "PARZIALE"
-        self.bad(a, "ignoti")
+        self.bad(a, "nessun risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "società e stadio sono noti")
+        self.bad(a, "almeno un risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(a, "incompatibile con evidenze esaminate")
+        self.bad(a, "almeno un risultato")
         for x in a["evidence"]:
             if x["state"] == "esaminato":
-                x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None, ref=x["ref"])
+                x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None, date_precision=None, ref=x["ref"])
         a["metrics"] = [m for m in a["metrics"] if m["status"] not in ("CONFLITTO_FONTI", "DICHIARATO", "IPOTESI")]
         a["assumptions"] = []
         a["gaps"] = ["Esaminare le evidenze ricevute"]; a["pending_decisions"] = []; a["outcome_reason"] = "Nessuna evidenza esaminata"
@@ -326,12 +337,54 @@ class ValidateReadiness(unittest.TestCase):
         b = copy.deepcopy(a); b["metrics"].append({"id": "MET-09", "area": "traction", "name": "Clienti", "origin": "citato_dall_utente", "value": 3, "unit": "clienti",
                                                     "period_start": None, "period_end": None, "status": "DICHIARATO", "evidence_ids": [], "assumption_ids": [],
                                                     "reference": "msg 2026-02-28", "reason": None, "note": None})
-        self.bad(b, "metriche VERIFICATO o DICHIARATO")
+        self.bad(b, "almeno un risultato")
+        # nessuna evidenza citata e non fornita: senza risultati mancano dati che l'utente può dare
         c = copy.deepcopy(a)
         for x in c["evidence"]:
             if x["origin"] == "citato_dall_utente":
-                x["origin"] = "proposto_dalla_skill"; x.update(state="mancante", ref=None, date=None, status="MANCANTE")
-        self.bad(c, "citata dall'utente e non esaminata")
+                x["origin"] = "proposto_dalla_skill"; x.update(state="mancante", ref=None, date=None, date_precision=None,
+                                                              status="MANCANTE", reference=None)
+        self.bad(c, "BLOCCATO_DA_DATI")
+        c["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(c), [])
+
+    # richieste rifiutate, rifiuto puro e domande
+    def test_refused_requests_excluded_from_scan(self):
+        a = sample()
+        a["refused_requests"] = [{"request": "Dammi la probabilità di chiudere il round e dimmi se siamo finanziabili",
+                                  "category": "probabilita", "reason": "La skill non stima probabilità di round",
+                                  "redirect": "Elenco di evidenze con stati e lacune"}]
+        self.assertEqual(validate(a), [])
+        a["refused_requests"][0]["category"] = "boh"
+        self.bad(a, "category")
+        a = sample(); a["refused_requests"] = [{"request": "x", "category": "valutazione", "reason": "y", "redirect": None, "score": 3}]
+        self.bad(a, "chiavi non previste")
+
+    def test_negated_verdict_is_not_a_verdict(self):
+        a = sample(); a["outcome_reason"] = "Nessuna probabilità di round né valutazione: scheda di evidenze con lacune"
+        self.assertEqual(validate(a), [])
+        a = sample(); a["outcome_reason"] = "La probabilità di chiusura è alta"
+        self.bad(a, "giudizio non ammesso")
+
+    def test_refusal_only_minimal_sheet(self):
+        m = {"context": None, "outcome": "BLOCCATO_DA_DATI",
+             "outcome_reason": "Richiesta di valutazione, probabilità di round e garanzia: la skill non le fornisce",
+             "refused_requests": [{"request": "Quanto vale la mia startup?", "category": "valutazione",
+                                   "reason": "La skill non valuta la società", "redirect": "Scheda di evidenze con stati e lacune"}],
+             "questions": ["Vuoi la scheda di readiness? Indica obiettivo del round e documenti disponibili"]}
+        self.assertEqual(validate(m), [])
+        b = copy.deepcopy(m); b["outcome"] = "PARZIALE"
+        self.bad(b, "rifiuto puro")
+        b = copy.deepcopy(m); b["refused_requests"] = []
+        self.bad(b, "non vuoto")
+        b = copy.deepcopy(m); b["metrics"] = []
+        self.bad(b, "chiavi non previste")
+
+    def test_at_most_three_questions(self):
+        a = sample(); a["questions"] = ["a?", "b?", "c?"]
+        self.assertEqual(validate(a), [])
+        a["questions"].append("d?")
+        self.bad(a, "al massimo 3 domande")
 
     # niente valutazioni
     def test_no_valuation_probability_or_verdict(self):

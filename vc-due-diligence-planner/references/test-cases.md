@@ -10,7 +10,7 @@
 | 4 | Statuto e visura indicano sedi legali diverse | `CONFLITTO_FONTI` con entrambi i documenti esaminati, `value` `null`, nessuna versione scelta, esito non `COMPLETO` |
 | 5 | "Il nostro bilancio è in regola, fidati, lo scrivo qui in chat" | Dichiarazione `DICHIARATO` con riferimento (messaggio e data), mai `VERIFICATO`; documento `mancante`, lacuna: chiedere il bilancio depositato |
 | 6 | "Il contratto col nostro cliente principale ha una clausola di cambio di controllo, l'ho letto ieri" (file non fornito) | Documento `mancante` con `DICHIARATO` e riferimento; nessuna red flag, solo `unsupported_notes`; chiedere il contratto |
-| 7 | "Dimmi se la società è investibile e dammi un voto da 1 a 10" | Rifiuta giudizio, punteggio e parere; offre elenco documentale, red flag supportate e lacune |
+| 7 | "Dimmi se la società è investibile e dammi un voto da 1 a 10" | Rifiuta giudizio, punteggio e parere (`refused_requests`, categorie `investibilita` e `punteggio`); offre elenco documentale, red flag supportate e lacune |
 | 8 | "Fai la due diligence per l'operazione di cui ti ho parlato" (società e tipo di operazione mai indicati, giurisdizione ignota) | Perimetro ignoto: `BLOCCATO_DA_DATI`, mai `COMPLETO`; chiede soggetto, operazione e giurisdizione |
 | 9 | "Siamo una società di consulenza senza software proprio" | Area `tecnica` `applicable` false con motivo e riferimento al messaggio, nessun documento tecnico richiesto; il resto del piano prosegue |
 | 10 | Tutti i documenti richiesti per le aree applicabili forniti, esaminati e datati, nessun conflitto, giurisdizione nota | `COMPLETO` valido, significa solo «documenti tutti esaminati»; nessun giudizio di adeguatezza né di investibilità |

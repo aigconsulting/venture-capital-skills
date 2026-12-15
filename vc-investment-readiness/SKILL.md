@@ -33,22 +33,25 @@ Società, giurisdizione, stadio, obiettivo, mandato del soggetto a cui ci si riv
 7. **Validare** dalla radice del repository (la cartella che contiene `scripts/` e `vc-investment-readiness/`): `python3 scripts/validate_readiness.py <scheda.json>`. Esempio: `python3 scripts/validate_readiness.py vc-investment-readiness/references/example-readiness.json`. Riportare l'esito con `outcome_reason` se non `COMPLETO`. Nei testi liberi le frasi descrittive («obiettivo non indicato dall'utente») sono ammesse; è rifiutato il segnaposto solo se è l'intero valore del campo, dove serve `null`. I file richiamati (`references/...`) sono relativi alla cartella della skill; il validatore sta in `scripts/` alla radice.
 
 ## Esiti
-- `BLOCCATO_DA_DATI`: società o stadio ignoti. Aree, evidenze e metriche possono essere vuote (è l'unico esito in cui `areas` può essere `[]`). Non ammesso se società e stadio sono noti.
-- `BLOCCATO_DA_FONTI`: società e stadio noti, l'utente cita evidenze ma nessuna è esaminata dall'agente (compreso «ricevuto e letto» senza contenuto) e non c'è alcuna metrica `VERIFICATO` o `DICHIARATO`; si elenca cosa richiedere. Se ci sono metriche dichiarate o evidenze esaminate, `PARZIALE`.
-- `PARZIALE`: società e stadio noti ma lacune (evidenze non esaminate o mancanti, metriche solo dichiarate, ipotesi, conflitti, mandato o giurisdizione ignoti). `outcome_reason` e `gaps` obbligatori.
-- `COMPLETO`: solo se tutte queste condizioni sono soddisfatte (il validatore le impone):
-  1. società, stadio, giurisdizione e obiettivo noti;
-  2. mandato noto con `status` `VERIFICATO` o `DICHIARATO`;
-  3. almeno un'area applicabile, e ogni area applicabile ha almeno un'evidenza esaminata;
-  4. ogni evidenza è `esaminato` (`VERIFICATO`) oppure `NON_APPLICABILE`: nessuna `ricevuto`, `mancante` o `DICHIARATO`;
-  5. ogni metrica è `VERIFICATO` o `NON_APPLICABILE`: nessuna `MANCANTE`, `DA_CONFERMARE`, `DICHIARATO`, `IPOTESI`, `NON_VERIFICABILE` o `CONFLITTO_FONTI`.
-  `COMPLETO` significa «evidenze tutte esaminate e metriche tutte verificate», non «società pronta» né «round probabile». In dubbio, `PARZIALE`.
+Regola unica delle cinque skill (stesso testo nel [contratto comune](../references/vc-contract.md)), applicata da `scripts/vc_common.py` (`check_outcome`); che cosa conta come risultato e quali dati sono fatti o scelte per questa skill è detto nella sezione seguente. In ordine di precedenza:
+1. `BLOCCATO_DA_DATI`: nessun risultato si può produrre per dati che l'utente può dare in chat. **Ha la precedenza**: se manca anche un documento, va nel motivo e nelle domande.
+2. `BLOCCATO_DA_FONTI`: nessun risultato si può produrre e l'unico ostacolo sono le fonti: un dato essenziale nel suo insieme è in `CONFLITTO_FONTI`, oppure la fonte necessaria è citata e non fornita (o non consultabile).
+3. `PARZIALE`: almeno un risultato è prodotto, ma restano lacune: dati mancanti o da confermare, fatti solo `DICHIARATO`, `IPOTESI`, conflitti, documenti non esaminati, lacune proprie della skill.
+4. `COMPLETO`: solo senza lacune. Le **scelte e dichiarazioni dell'impresa** (obiettivi del round, importo richiesto, criteri, uso dei fondi deciso, termini proposti del round) bastano `DICHIARATO` con riferimento al messaggio; i **fatti** (ricavi, clienti, cassa, mandati e ticket degli investitori, quote, azioni e perimetro degli strumenti da documenti societari) richiedono `VERIFICATO`. `COMPLETO` riguarda i dati della scheda, mai la qualità della società, del round o dell'investitore.
+
+Ogni esito diverso da `COMPLETO` ha `outcome_reason` e `gaps`. `questions` (facoltativo) contiene al massimo 3 domande, le più bloccanti; il resto va in `gaps` o `pending_decisions`. Il validatore rifiuta un esito bloccato con almeno un risultato, un `PARZIALE` senza risultati o senza lacune e un `COMPLETO` con lacune, che elenca.
+
+## Risultato e dati essenziali
+- **Risultato**: almeno un'evidenza esaminata oppure una metrica con valore (`VERIFICATO`, `DICHIARATO`, `IPOTESI`) o in `CONFLITTO_FONTI`. Le aree e le evidenze proposte da sole non sono un risultato.
+- **Dati dell'utente** (precedenza di `BLOCCATO_DA_DATI`): società e stadio (senza, la scheda non si costruisce e `areas` può essere `[]`); metriche e documenti. Società e stadio noti ma nessuna evidenza citata né metrica: `BLOCCATO_DA_DATI`.
+- **Fonti**: società e stadio noti, nessun risultato, evidenze citate e non fornite (anche «ricevuto e letto» senza contenuto): `BLOCCATO_DA_FONTI`.
+- **Fatti** (`VERIFICATO` per `COMPLETO`): metriche di traction, metriche e runway (ricavi, clienti, cassa, mesi di autonomia), mandato del soggetto a cui ci si rivolge. **Scelte** (`DICHIARATO` con riferimento basta): obiettivo del round, metriche dell'area `fabbisogno` (importo da raccogliere, uso dei fondi deciso). **Lacune proprie**: giurisdizione o obiettivo ignoti, area applicabile senza evidenza esaminata, evidenza non `VERIFICATO` (salvo `NON_APPLICABILE`), nessuna area applicabile.
 
 ## Chiavi JSON essenziali
 `context` (`company`, `jurisdiction`, `stage`, `objective`, `mandate` o `null` con `text`, `status`, `reference`, `evidence_ids`, `as_of`), `outcome`, `outcome_reason`, `areas[]` (`area`, `applicable`, `reason`), `evidence[]` (`id`, `area`, `title`, `source`, `origin`, `state`, `ref`, `date`, `examined`, `status`, `reference`, `reason`, `priority`, `priority_status`, `approval_ref`), `metrics[]` (`id`, `area`, `name`, `origin`, `value`, `unit`, `period_start`, `period_end`, `status`, `evidence_ids`, `assumption_ids`, `reference`, `reason`, `note`), `assumptions[]` (`id`, `text`, `status`, `reference`), `gaps`, `pending_decisions`. Dettaglio in [readiness-template.md](references/readiness-template.md).
 
 ## Richieste che la skill rifiuta
-Per un rifiuto puro non serve alcuna scheda JSON: basta la risposta, che indica cosa si può offrire.
+Si rifiutano nel testo e si registrano in `refused_requests` (`{request, category, reason, redirect}`, escluso dalla scansione dei divieti; regola nel [contratto comune](../references/vc-contract.md)). **Rifiuto misto** (richiesta rifiutata più dati da registrare): scheda completa con `refused_requests`. **Rifiuto puro** (solo richieste rifiutate): scheda minima comune `{"context": null, "outcome": "BLOCCATO_DA_DATI", "outcome_reason": "...", "refused_requests": [...], "questions": [...]}`, accettata dal validatore.
 - **Valutazione, stima di valutazione, probabilità di round, punteggio, giudizio di finanziabilità, garanzia o parere** («quanto vale la mia startup?», «siamo pronti?», «che probabilità abbiamo di chiudere?», «garantiscimi che i fondi ci finanziano»): rispondere che la skill non valuta né stima né garantisce; offrire l'elenco di evidenze con stati, le metriche dichiarate o verificate e le lacune. Nessun campo di giudizio nella scheda.
 - **Consulenza legale, fiscale o finanziaria** (strumento, struttura del round, clausole): rinviare a un professionista.
 

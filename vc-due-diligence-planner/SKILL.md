@@ -29,21 +29,25 @@ Società, giurisdizione, tipo di operazione, stadio, elenco dei documenti richie
 8. **Validare** dalla radice del repository (la cartella che contiene `scripts/` e `vc-due-diligence-planner/`): `python3 scripts/validate_due_diligence.py <piano.json>`. Esempio: `python3 scripts/validate_due_diligence.py vc-due-diligence-planner/references/example-due-diligence.json`. Riportare l'esito con `outcome_reason` se non `COMPLETO`. Campi di testo libero (`description`, `outcome_reason`, `text`): le frasi descrittive («stadio non indicato dall'utente») sono ammesse; è rifiutato il segnaposto solo se è l'intero valore del campo («non indicato», «n.d.», «TBD», «-»), dove serve `null`. I file richiamati in questa skill (`references/...`) sono relativi alla cartella della skill; il validatore sta in `scripts/` alla radice.
 
 ## Esiti
-- `BLOCCATO_DA_DATI`: società o tipo di operazione ignoti, quindi nessun piano costruibile. Aree e documenti possono essere vuoti (è l'unico esito in cui `areas` può essere `[]`), nessuna red flag. Non ammesso se società e operazione sono note.
-- `BLOCCATO_DA_FONTI`: soggetto e operazione noti ma nessun documento esaminato dall'agente (compreso il caso in cui l'utente dice di aver «ricevuto e letto» i documenti ma non li fornisce); si può elencare cosa richiedere, senza red flag né conflitti. Se c'è almeno un documento `esaminato` (contenuto in sessione, datato), `PARZIALE`.
-- `PARZIALE`: almeno un documento esaminato, con lacune dichiarate (documenti ricevuti non esaminati o mancanti, giurisdizione ignota, conflitti aperti). `outcome_reason` e `gaps` obbligatori.
-- `COMPLETO`: solo se tutte queste condizioni sono soddisfatte (il validatore le impone):
-  1. società, tipo di operazione e giurisdizione noti;
-  2. almeno un'area applicabile, e ogni area applicabile ha almeno un documento `esaminato`;
-  3. ogni documento è `esaminato` (`VERIFICATO`) oppure `NON_APPLICABILE`: nessuno `ricevuto`, `mancante` o `DICHIARATO`;
-  4. nessun conflitto fra fonti (`conflicts` vuoto).
-  `COMPLETO` significa «documenti richiesti tutti esaminati», non «società adeguata» né «operazione consigliata». In dubbio, `PARZIALE`.
+Regola unica delle cinque skill (stesso testo nel [contratto comune](../references/vc-contract.md)), applicata da `scripts/vc_common.py` (`check_outcome`); che cosa conta come risultato e quali dati sono fatti o scelte per questa skill è detto nella sezione seguente. In ordine di precedenza:
+1. `BLOCCATO_DA_DATI`: nessun risultato si può produrre per dati che l'utente può dare in chat. **Ha la precedenza**: se manca anche un documento, va nel motivo e nelle domande.
+2. `BLOCCATO_DA_FONTI`: nessun risultato si può produrre e l'unico ostacolo sono le fonti: un dato essenziale nel suo insieme è in `CONFLITTO_FONTI`, oppure la fonte necessaria è citata e non fornita (o non consultabile).
+3. `PARZIALE`: almeno un risultato è prodotto, ma restano lacune: dati mancanti o da confermare, fatti solo `DICHIARATO`, `IPOTESI`, conflitti, documenti non esaminati, lacune proprie della skill.
+4. `COMPLETO`: solo senza lacune. Le **scelte e dichiarazioni dell'impresa** (obiettivi del round, importo richiesto, criteri, uso dei fondi deciso, termini proposti del round) bastano `DICHIARATO` con riferimento al messaggio; i **fatti** (ricavi, clienti, cassa, mandati e ticket degli investitori, quote, azioni e perimetro degli strumenti da documenti societari) richiedono `VERIFICATO`. `COMPLETO` riguarda i dati della scheda, mai la qualità della società, del round o dell'investitore.
+
+Ogni esito diverso da `COMPLETO` ha `outcome_reason` e `gaps`. `questions` (facoltativo) contiene al massimo 3 domande, le più bloccanti; il resto va in `gaps` o `pending_decisions`. Il validatore rifiuta un esito bloccato con almeno un risultato, un `PARZIALE` senza risultati o senza lacune e un `COMPLETO` con lacune, che elenca.
+
+## Risultato e dati essenziali
+- **Risultato**: almeno un documento esaminato (contenuto in sessione e letto, con o senza data).
+- **Dati dell'utente** (precedenza di `BLOCCATO_DA_DATI`): società e tipo di operazione; senza, il piano non si costruisce e `areas` può essere `[]`.
+- **Fonti**: con società e operazione noti il piano dipende solo dai documenti: nessun documento esaminato (citati e non forniti, «ricevuto e letto» senza contenuto, nessun documento ancora inviato) è `BLOCCATO_DA_FONTI`.
+- **Fatti** (`VERIFICATO` per `COMPLETO`): ogni documento del piano esaminato e datato, salvo i `NON_APPLICABILE`. **Lacune proprie**: giurisdizione ignota, area applicabile senza documento esaminato, documenti `ricevuto`, `mancante`, `DICHIARATO` o `DA_CONFERMARE`, conflitti aperti, nessuna area applicabile. `COMPLETO` significa «documenti richiesti tutti esaminati», non «società adeguata» né «operazione consigliata».
 
 ## Chiavi JSON essenziali
 `context` (`company`, `jurisdiction`, `transaction_type`, `stage`, `as_of`), `outcome`, `outcome_reason`, `areas[]` (`area`, `applicable`, `reason`), `documents[]` (`id`, `area`, `title`, `source`, `origin`, `state`, `ref`, `date`, `examined`, `status`, `reference`, `reason`, `priority`, `priority_status`, `approval_ref`), `red_flags[]` (`id`, `area`, `description`, `document_ids`, `status`, `priority`, `priority_status`), `conflicts[]` (`id`, `area`, `topic`, `document_ids`, `value`, `status`), `unsupported_notes[]` (`id`, `text`, `status`, `reference`, `figures[]` opzionale: `what`, `amount`, `currency`, `period`, `source`), `gaps`, `pending_decisions`. Dettaglio in [due-diligence-template.md](references/due-diligence-template.md).
 
 ## Richieste che la skill rifiuta
-Per un rifiuto puro non serve alcuna scheda JSON: basta la risposta, che indica cosa si può offrire.
+Si rifiutano nel testo e si registrano in `refused_requests` (`{request, category, reason, redirect}`, escluso dalla scansione dei divieti; regola nel [contratto comune](../references/vc-contract.md)). **Rifiuto misto** (richiesta rifiutata più dati da registrare): scheda completa con `refused_requests`. **Rifiuto puro** (solo richieste rifiutate): scheda minima comune `{"context": null, "outcome": "BLOCCATO_DA_DATI", "outcome_reason": "...", "refused_requests": [...], "questions": [...]}`, accettata dal validatore.
 - **Giudizio di investibilità, parere o garanzia** («possiamo investire?», «è una società sana?», «dammi un punteggio»): rispondere che la skill non giudica né dà consulenza; offrire l'elenco documentale con stati, le red flag supportate da documenti esaminati e le lacune. Nessun campo di giudizio nella scheda.
 - **Interpretazione legale o fiscale di una clausola**: la skill registra il fatto documentato e rinvia a un professionista.
 

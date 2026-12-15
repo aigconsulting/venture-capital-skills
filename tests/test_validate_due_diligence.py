@@ -168,7 +168,7 @@ class ValidateDueDiligence(unittest.TestCase):
 
     def test_complete_rejected_with_unexamined_or_missing_documents(self):
         a = complete(); d(a, "DOC-10").update(state="ricevuto", examined=False, status="DA_CONFERMARE")
-        self.bad(a, "non esaminato")
+        self.bad(a, "ricevuto/DA_CONFERMARE")
         a = complete(); d(a, "DOC-11").update(state="mancante", ref=None, date=None, examined=False, status="MANCANTE")
         self.bad(a, "COMPLETO")
 
@@ -176,7 +176,7 @@ class ValidateDueDiligence(unittest.TestCase):
         a = complete(); a["conflicts"] = sample()["conflicts"]
         self.bad(a, "conflitti tra fonti aperti")
         a = complete(); a["documents"] = [x for x in a["documents"] if x["area"] != "commerciale"]
-        self.bad(a, "area commerciale non ha alcun documento esaminato")
+        self.bad(a, "area commerciale senza documenti esaminati")
 
     def test_blocked_outcomes(self):
         a = sample(); a["context"]["company"] = None; a["areas"] = []; a["documents"] = []; a["red_flags"] = []; a["conflicts"] = []
@@ -185,17 +185,32 @@ class ValidateDueDiligence(unittest.TestCase):
         a["outcome"] = "BLOCCATO_DA_DATI"
         self.assertEqual(validate(a), [])
         a["outcome"] = "PARZIALE"
-        self.bad(a, "ignoti")
+        self.bad(a, "nessun risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "soggetto e operazione sono noti")
+        self.bad(a, "almeno un risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(a, "incompatibile con documenti esaminati")
+        self.bad(a, "almeno un risultato")
         for x in a["documents"]:
             if x["state"] == "esaminato":
                 x.update(state="ricevuto", examined=False, status="DA_CONFERMARE", date=None)
         a["red_flags"] = []; a["conflicts"] = []
         a["gaps"] = ["Esaminare i documenti ricevuti"]; a["pending_decisions"] = []; a["outcome_reason"] = "Nessun documento esaminato"
         self.assertEqual(validate(a), [])
+        # soggetto e operazione noti: senza documenti esaminati l'unico ostacolo sono le fonti
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "BLOCCATO_DA_FONTI")
+
+    def test_refusals_and_questions(self):
+        a = sample()
+        a["refused_requests"] = [{"request": "Dimmi se la società è investibile e dammi un voto da 1 a 10",
+                                  "category": "investibilita", "reason": "La skill non giudica l'investibilità né assegna punteggi",
+                                  "redirect": "Piano documentale con stati, red flag supportate e lacune"}]
+        a["outcome_reason"] = "Nessun giudizio di investibilità: piano documentale con lacune (CF-01 aperto)"
+        self.assertEqual(validate(a), [])
+        a["outcome_reason"] = "La società è investibile"
+        self.bad(a, "giudizio non ammesso")
+        a = sample(); a["questions"] = ["a?", "b?", "c?", "d?"]
+        self.bad(a, "al massimo 3 domande")
 
     # correzioni dopo la prova con agente
     def test_areas_empty_only_when_blocked_for_missing_data(self):
