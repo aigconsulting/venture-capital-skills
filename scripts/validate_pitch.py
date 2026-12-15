@@ -240,8 +240,8 @@ def validate(doc):
             errors.append(f"{tag}.status: uno tra {sorted(CLAIM_STATUSES)}")
         if not _text(c.get("label")):
             errors.append(f"{tag}.label: richiesto")
-        elif kind == "dato" and AMOUNT_RE.search(c["label"]):
-            errors.append(f"{tag}.label: le cifre vanno in value, unit e periodo, non nell'etichetta")
+        elif (kind == "dato" and AMOUNT_RE.search(c["label"])) or C.YEAR_RE.search(c["label"]):
+            errors.append(f"{tag}.label: le cifre e gli anni vanno in value, unit e periodo, non nell'etichetta")
         if not _text_or_null(text):
             errors.append(f"{tag}.text: testo oppure null")
         elif _text(text) and kind in ("testo", "concorrente") and AMOUNT_RE.search(text):
@@ -276,6 +276,8 @@ def validate(doc):
             errors.append(f"{tag}.origin: uno tra {sorted(ORIGINS)}")
         elif c["origin"] == "proposto_dalla_skill" and (status not in ("MANCANTE", "NON_APPLICABILE") or value is not None or text is not None):
             errors.append(f"{tag}: un contenuto non citato dall'utente (proposto_dalla_skill) è solo uno spazio da richiedere: MANCANTE, value e text null")
+        else:
+            C.check_item_origin(c, tag, errors, "un contenuto")
         # TAM/SAM/SOM
         mk = c.get("market_kind")
         if mk is not None:
@@ -308,8 +310,8 @@ def validate(doc):
             errors.append(f"{tag}.reference: {status} richiede un riferimento (messaggio e data)")
         if status == "IPOTESI" and not aids:
             errors.append(f"{tag}: IPOTESI richiede almeno un'ipotesi esplicita (assumption_ids)")
-        if status == "MANCANTE" and (value is not None or text is not None or eids or c.get("reference") is not None):
-            errors.append(f"{tag}: MANCANTE ha value, text, reference ed evidence_ids vuoti (null/[])")
+        if status == "MANCANTE" and (value is not None or text is not None or eids):
+            errors.append(f"{tag}: MANCANTE ha value, text ed evidence_ids vuoti (null/[]); reference solo dove l'utente l'ha citato")
         if status == "NON_APPLICABILE" and (value is not None or text is not None or not _text(c.get("reason"))):
             errors.append(f"{tag}: NON_APPLICABILE richiede value e text null e reason")
         if sec == "proiezioni":

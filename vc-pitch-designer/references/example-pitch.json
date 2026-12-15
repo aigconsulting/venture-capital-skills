@@ -388,7 +388,7 @@
       "section": "proiezioni",
       "kind": "dato",
       "origin": "citato_dall_utente",
-      "label": "Ricavi previsti a fine 2027 (proiezione dell'utente)",
+      "label": "Ricavi previsti (proiezione dell'utente)",
       "text": null,
       "market_kind": null,
       "method": null,
@@ -420,7 +420,7 @@
       "status": "MANCANTE",
       "evidence_ids": [],
       "assumption_ids": [],
-      "reference": null,
+      "reference": "Messaggio dell'utente del 2026-02-28: round citato senza indicare l'importo",
       "reason": null
     },
     {

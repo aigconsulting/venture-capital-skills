@@ -4,7 +4,7 @@
 2. **Esito**: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI` o `BLOCCATO_DA_FONTI`, con `outcome_reason` se non `COMPLETO`.
 3. **Aree**: le sette aree `business_model`, `traction`, `metriche`, `governance`, `proprieta_intellettuale`, `fabbisogno`, `runway`, ciascuna `applicable` true/false con `reason` se false.
 4. **Evidenze**: ID `EV-nn`, area, titolo, `source` (`documento`, `dichiarazione`), `origin` (`citato_dall_utente`; `proposto_dalla_skill` per le evidenze da chiedere, sempre `mancante`/`MANCANTE`), `state` (`ricevuto`, `esaminato`, `mancante`), riferimento del file, data come scritta (`YYYY-MM-DD`, `YYYY-MM`, `YYYY` o `null`) con `date_precision` (`giorno`, `mese`, `anno`), `date_kind` facoltativo, `date_note` (senza data o data relativa), esaminata sì/no, stato (sigle del [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md)), priorità `PROPOSTA` (`alta`, `media`, `bassa`).
-5. **Metriche**: ID `MET-nn`, area, nome (senza cifre), `origin`, `value` (numero o `null`), `unit`, `period_start`/`period_end` (data parziale o `null`), stato, `evidence_ids`, `assumption_ids`, `reference`, `reason`, `note` (senza cifre).
+5. **Metriche**: ID `MET-nn`, area, nome (senza cifre né anni), `origin` (`MANCANTE` citata dall'utente: `reference` al messaggio; mai citata: `proposto_dalla_skill`, `reference` `null`), `value` (numero o `null`), `unit`, `period_start`/`period_end` (data parziale o `null`), stato, `evidence_ids`, `assumption_ids`, `reference`, `reason`, `note` (senza cifre).
 6. **Ipotesi**: ID `IPO-nn`, testo, stato `IPOTESI`, riferimento (chi e quando).
 7. **Lacune e decisioni pendenti**: cosa manca e dove reperirlo (categoria di fonte); scelte dell'impresa o di un professionista.
 

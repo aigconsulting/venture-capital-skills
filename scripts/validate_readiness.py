@@ -257,8 +257,8 @@ def validate(doc):
             errors.append(f"{tag}.area: area non applicabile, nessuna metrica richiesta")
         if not _text(m.get("name")):
             errors.append(f"{tag}.name: richiesto")
-        elif AMOUNT_RE.search(m["name"]):
-            errors.append(f"{tag}.name: le cifre vanno in value, unit e periodo, non nel nome")
+        elif C.has_figures(m["name"]):
+            errors.append(f"{tag}.name: le cifre e gli anni vanno in value, unit e periodo, non nel nome")
         if m.get("note") is not None and (not _text(m["note"]) or AMOUNT_RE.search(m["note"])):
             errors.append(f"{tag}.note: testo senza cifre (le cifre vanno in value, unit e periodo) oppure null")
         status, value = m.get("status"), m.get("value")
@@ -274,6 +274,8 @@ def validate(doc):
             errors.append(f"{tag}.origin: uno tra {sorted(ORIGINS)}")
         elif m["origin"] == "proposto_dalla_skill" and (status not in ("MANCANTE", "NON_APPLICABILE") or value is not None):
             errors.append(f"{tag}: una metrica non citata dall'utente (proposto_dalla_skill) è solo da richiedere: MANCANTE, value null")
+        else:
+            C.check_item_origin(m, tag, errors, "una metrica (citata)")
         ps, pe = m.get("period_start"), m.get("period_end")
         for k, v in (("period_start", ps), ("period_end", pe)):
             if v is not None and _bounds(v) is None:
@@ -308,8 +310,8 @@ def validate(doc):
             errors.append(f"{tag}.reference: DA_CONFERMARE richiede il riferimento del dato citato")
         if status == "IPOTESI" and (not aids or value is None):
             errors.append(f"{tag}: IPOTESI richiede value e almeno un'ipotesi esplicita (assumption_ids)")
-        if status == "MANCANTE" and (value is not None or eids or m.get("reference") is not None):
-            errors.append(f"{tag}: MANCANTE ha value, reference ed evidence_ids vuoti (null/[])")
+        if status == "MANCANTE" and (value is not None or eids):
+            errors.append(f"{tag}: MANCANTE ha value ed evidence_ids vuoti (null/[]); reference solo dove l'utente l'ha citata")
         if status == "NON_APPLICABILE" and (value is not None or not _text(m.get("reason"))):
             errors.append(f"{tag}: NON_APPLICABILE richiede value null e reason")
 

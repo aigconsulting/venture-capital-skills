@@ -24,8 +24,9 @@ Società, stadio, destinatari (a chi è rivolto il pitch), obiettivo, durata pre
    - `DA_CONFERMARE` e `NON_VERIFICABILE`: richiedono `reference`.
    - `IPOTESI`: contenuto presente e almeno una ipotesi esplicita in `assumption_ids` (voce `IPO-nn`, `status` `IPOTESI`, `reference` con chi la formula e quando).
    - `CONFLITTO_FONTI`: almeno due `evidence_ids` distinti, tutte esaminate, `value` e `text` `null`; non si sceglie una versione.
-   - `MANCANTE`: `value`, `text`, `reference`, `evidence_ids` vuoti. `NON_APPLICABILE`: contenuto `null` e `reason`.
-   - `origin` `proposto_dalla_skill`: solo spazio da richiedere (`MANCANTE`, contenuto `null`); nessun concorrente, dato o testimonianza è proposto dalla skill.
+   - `MANCANTE`: `value`, `text`, `evidence_ids` vuoti; `reference` solo se l'utente l'ha citato (vedi `origin`). `NON_APPLICABILE`: contenuto `null` e `reason`.
+   - `origin` `proposto_dalla_skill`: solo spazio da richiedere (`MANCANTE`, contenuto `null`, `reference` `null`); nessun concorrente, dato o testimonianza è proposto dalla skill. **Uno spazio `MANCANTE` di contenuto mai citato dall'utente è sempre `proposto_dalla_skill`**; se l'utente l'ha citato senza darlo (per esempio «il round, importo da definire»), `origin` `citato_dall_utente` con `reference` al messaggio in cui lo cita. Il validatore rifiuta le due combinazioni opposte.
+   - Etichette senza cifre né anni: «Ricavi previsti 2027» diventa etichetta «Ricavi previsti» con `period_end` `2027`.
    Regole per tipo:
    - **TAM/SAM/SOM.** Sono dati della sezione `mercato` con `market_kind` `TAM`, `SAM` o `SOM`. Con un valore serve il `method` (come è stato ottenuto, nelle parole dell'utente o della fonte); senza metodo lo stato è `DA_CONFERMARE`. Valori incoerenti nella stessa unità (SOM maggiore di SAM, SAM maggiore di TAM) vanno registrati `DA_CONFERMARE`. La skill non stima il mercato.
    - **Proiezioni.** Mai `VERIFICATO`; con un valore servono ipotesi esplicite. Sono dichiarate dall'utente o ipotesi, mai previsioni della skill.

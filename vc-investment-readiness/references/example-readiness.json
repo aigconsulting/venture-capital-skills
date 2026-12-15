@@ -213,7 +213,7 @@
       "status": "MANCANTE",
       "evidence_ids": [],
       "assumption_ids": [],
-      "reference": null,
+      "reference": "Messaggio dell'utente: round citato senza indicare l'importo",
       "reason": null,
       "note": "L'utente non ha indicato l'importo"
     },

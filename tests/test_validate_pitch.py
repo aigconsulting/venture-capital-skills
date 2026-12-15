@@ -174,10 +174,25 @@ class ValidatePitch(unittest.TestCase):
     def test_numbers_in_structured_fields_not_in_text(self):
         for txt in ("Clienti 12 mila", "Ricavi 1,2 mln", "Crescita del 30%", "Prezzo 50 EUR"):
             a = sample(); cl(a, "CL-09")["label"] = txt
-            self.bad(a, "le cifre vanno in value")
+            self.bad(a, "vanno in value")
         a = sample(); cl(a, "CL-08")["text"] = "Abbonamento da 50 EUR al mese"
         self.bad(a, "le cifre vanno in")
         a = sample(); cl(a, "CL-08")["text"] = "Abbonamento annuale per cliente"
+        self.assertEqual(validate(a), [])
+
+    def test_year_in_label_rejected(self):
+        for kind_id in ("CL-09", "CL-08"):
+            a = sample(); cl(a, kind_id)["label"] = "Situazione a fine 2027"
+            self.bad(a, "vanno in value")
+
+    def test_origin_of_missing_claims(self):
+        # citato dall'utente e MANCANTE: serve il riferimento al messaggio
+        a = sample(); cl(a, "CL-14")["reference"] = None
+        self.bad(a, "CL-14.reference")
+        # spazio mai citato dall'utente: proposto_dalla_skill senza reference
+        a = sample(); c = cl(a, "CL-14"); c["origin"] = "proposto_dalla_skill"
+        self.bad(a, "proposto dalla skill")
+        c["reference"] = None
         self.assertEqual(validate(a), [])
 
     def test_value_unit_period_rules(self):

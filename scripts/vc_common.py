@@ -247,6 +247,18 @@ def check_date_note(rec, tag, errors):
     return text(note)
 
 
+def check_item_origin(obj, tag, errors, what="un contenuto"):
+    """Origine di un'affermazione o metrica (tema 4): proposto_dalla_skill = spazio mai citato dall'utente, reference
+    null; citato_dall_utente con status MANCANTE richiede reference (dove l'utente l'ha citato)."""
+    origin = obj.get("origin")
+    if origin == "proposto_dalla_skill" and obj.get("reference") is not None:
+        errors.append(f"{tag}.reference: null per {what} proposto dalla skill (l'utente non l'ha citato); "
+                      "se l'utente lo ha citato, origin citato_dall_utente")
+    elif origin == "citato_dall_utente" and obj.get("status") == "MANCANTE" and not text(obj.get("reference")):
+        errors.append(f"{tag}.reference: {what} citato dall'utente e MANCANTE richiede il riferimento al messaggio in cui "
+                      "lo cita; uno spazio mai citato dall'utente è origin proposto_dalla_skill")
+
+
 def check_document(d, tag, errors, as_of, has_origin=True):
     """Documento o evidenza {source, origin, state, ref, date, date_precision, date_kind, date_note, examined, status,
     reference, reason}: regola unica del contratto («Fonti e documenti»).

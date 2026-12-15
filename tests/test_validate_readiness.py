@@ -183,9 +183,21 @@ class ValidateReadiness(unittest.TestCase):
         self.assertEqual(validate(a), [])  # 12 senza unità non è un importo
         for txt in ("Ricavi 1,2 mln", "Ricavi 500 EUR", "Crescita del 30%", "Runway di 9 mesi"):
             a = sample(); met(a, "MET-02")["name"] = txt
-            self.bad(a, "le cifre vanno in value")
+            self.bad(a, "vanno in value")
         a = sample(); met(a, "MET-02")["note"] = "Circa 40 mila EUR secondo l'utente"
         self.bad(a, "note")
+
+    def test_year_in_name_rejected(self):
+        a = sample(); met(a, "MET-02")["name"] = "Clienti paganti nel 2025"
+        self.bad(a, "vanno in value")
+
+    def test_origin_of_missing_metrics(self):
+        a = sample(); met(a, "MET-03")["reference"] = None
+        self.bad(a, "MET-03.reference")
+        a = sample(); m = met(a, "MET-03"); m["origin"] = "proposto_dalla_skill"
+        self.bad(a, "proposto dalla skill")
+        m["reference"] = None
+        self.assertEqual(validate(a), [])
 
     def test_value_must_be_number_with_unit(self):
         a = sample(); met(a, "MET-02")["value"] = "dodici"
